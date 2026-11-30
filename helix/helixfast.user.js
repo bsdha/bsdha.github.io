@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Helixfast
 // @namespace    https://his.benhvienbinhduong.org.vn/
-// @version      2.41
+// @version      2.42
 // @description  Tiện ích Helix
 // @match        https://his.benhvienbinhduong.org.vn/*
 // @run-at       document-start
@@ -84,7 +84,7 @@
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.41';
+  const HELIXFAST_VERSION = '2.42';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
@@ -12951,10 +12951,14 @@ async function banPdfLines(PL, page) {
   function hlxTabUpdate() {
     const ul = hlxTabUl;
     if (!ul || !ul.isConnected || !hlxIsVisible(ul)) return;
-    const off = hlxTabHeaderBottom();
     const ref = hlxTabStuck ? hlxTabPh.getBoundingClientRect() : ul.getBoundingClientRect();
+    const sc = hlxMaxScroll();
+    // Vị trí dính không bao giờ được thấp hơn vị trí tự nhiên của thanh tab (khi chưa cuộn): nếu không, cuộn xuống rồi lên lại đầu trang
+    // thanh tab vẫn "dính" lệch xuống và đè lên phần đầu (tên, tuổi, sinh hiệu) của bệnh nhân.
+    const off = Math.min(hlxTabHeaderBottom(), Math.round(ref.top + sc));
+    if (hlxTabStuck && sc <= 0) { hlxTabUnstick(); return; }
     if (!hlxTabStuck) {
-      if (ref.top < off) {
+      if (sc > 0 && ref.top < off) {
         hlxTabPh.style.height = ul.offsetHeight + 'px';
         hlxTabPh.style.display = 'block';
         ul.style.position = 'fixed';
@@ -12988,6 +12992,17 @@ async function banPdfLines(PL, page) {
     }
     hlxSafe(hlxTabUpdate);
   }
+  // Độ cuộn lớn nhất (trang + các khung chứa thanh tab) — để biết có đang bị cuộn "lọt" vào trong hay không
+  function hlxMaxScroll() {
+    let m = 0;
+    try {
+      const se = document.scrollingElement;
+      m = Math.max(m, window.pageYOffset || 0, se ? se.scrollTop : 0, document.documentElement.scrollTop || 0, document.body.scrollTop || 0);
+      const start = hlxTabUl || document.querySelector(HLX_TAB_SEL);
+      for (let n = start && start.parentElement; n && n !== document.body; n = n.parentElement) m = Math.max(m, n.scrollTop || 0);
+    } catch (err) {}
+    return m;
+  }
   hlxDocListen('click', function (e) {
     if (!hlxFeatOn('misc')) return;
     const a = e.target && e.target.closest ? e.target.closest('a[data-toggle="tab"][href="#opd_visit_list"]') : null;
@@ -13014,6 +13029,20 @@ async function banPdfLines(PL, page) {
       window.addEventListener('scroll', () => hlxSafe(hlxTabUpdate), true);
       window.addEventListener('resize', () => hlxSafe(hlxTabUpdate));
     }
+    // Đổi tab (vd. chọn bệnh nhân từ danh sách dài -> sang tab "Chi tiết thông tin ngoại trú"): trang còn giữ độ cuộn của danh sách nên phần đầu
+    // (tên, tuổi, sinh hiệu) bị thanh tab dính đè lên. Tự đưa về đầu trang; các lần sau chỉ xử lý khi độ cuộn còn nhỏ (không giật khi bạn chủ động cuộn).
+    try {
+      const actKey = () => { const a = ul.querySelector('li.active > a'); return a ? (a.getAttribute('href') || a.textContent || '') : ''; };
+      let lastKey = actKey();
+      new MutationObserver(() => {
+        const cur = actKey();
+        if (cur === lastKey) return;
+        lastKey = cur;
+        if (!hlxFeatOn('misc')) return;
+        hlxScrollToTop();
+        [80, 300, 700, 1300].forEach((ms) => setTimeout(() => { if (hlxMaxScroll() > 0 && hlxMaxScroll() < 90) hlxScrollToTop(); }, ms));
+      }).observe(ul, { attributes: true, attributeFilter: ['class'], subtree: true });
+    } catch (err) {}
     hlxTabUpdate();
   }
 
