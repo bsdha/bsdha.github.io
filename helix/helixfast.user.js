@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Helixfast
 // @namespace    https://his.benhvienbinhduong.org.vn/
-// @version      2.40
+// @version      2.41
 // @description  Tiện ích Helix
 // @match        https://his.benhvienbinhduong.org.vn/*
 // @run-at       document-start
@@ -84,7 +84,7 @@
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.40';
+  const HELIXFAST_VERSION = '2.41';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
@@ -1315,13 +1315,20 @@
         background-color: #e6f4ea !important;
       }
       .ng-dropdown-panel .ng-option.icd-option-duplicate {
-        opacity: 1;
-        background-color: #f0f0f0 !important;
-        color: #d32f2f !important;
-        font-weight: 600;
-        text-decoration: line-through;
-        pointer-events: none;
-        cursor: not-allowed;
+        background-color: #fff8e1 !important;
+        box-shadow: inset 3px 0 0 #f59e0b;
+      }
+      .ng-dropdown-panel .ng-option.icd-option-duplicate::after {
+        content: 'đã chọn' attr(data-hlx-dup-row);
+        float: right;
+        margin-left: 12px;
+        padding: 0 8px;
+        border-radius: 10px;
+        background: #f59e0b;
+        color: #fff;
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 18px;
       }
       .icd-search-container.icd-row-focused .ng-select-container {
         border: 3px solid #1a56db !important;
@@ -1675,9 +1682,16 @@
           const ownCode = ownValueEl ? ownValueEl.textContent.replace(/[×x]\s*$/i, '').trim() : '';
           const markedCode = (markedOpt.textContent || '').split(' - ')[0].trim();
           const isOwn = ownCode && (ownCode === markedCode || ownCode.indexOf(markedCode) === 0);
-          if (!isOwn) {
+          if (!isOwn && !markedOpt.getAttribute('data-hlx-dup-ok')) {
             e.preventDefault();
             e.stopPropagation();
+            e.stopImmediatePropagation();
+            hlxConfirmDupIcd(markedCode, hlxDupIcdRowNo(markedCode, ownContainer), () => {
+              markedOpt.setAttribute('data-hlx-dup-ok', '1');
+              markedOpt.classList.remove('icd-option-duplicate');
+              try { markedOpt.click(); } catch (err) {}
+              setTimeout(advance, ICD_ENTER_FOCUS_DELAY);
+            }, () => { try { currentInput.focus(); } catch (err) {} });
             return;
           }
           markedOpt.classList.remove('icd-option-duplicate');
@@ -1780,6 +1794,71 @@
     return document.querySelector(ICD_CONTAINER_SELECTOR + '.icd-row-focused');
   }
 
+  // Số dòng (1,2,...) đang có mã này, để báo trong dấu hiệu/popup
+  function hlxDupIcdRowNo(code, excludeContainer) {
+    const cs = Array.from(document.querySelectorAll(ICD_CONTAINER_SELECTOR));
+    for (let i = 0; i < cs.length; i++) {
+      if (cs[i] === excludeContainer) continue;
+      const v = cs[i].querySelector('.ng-value');
+      if (v && v.textContent.replace(/[×x]\s*$/i, '').trim() === code) return i + 1;
+    }
+    return 0;
+  }
+  // Popup hỏi có dùng lại mã đã chọn không. Enter = Điền trùng, Esc = Hủy. Các nút không lấy focus nên danh sách mã vẫn mở.
+  function hlxConfirmDupIcd(code, rowNo, onYes, onNo) {
+    const old = document.getElementById('hlx-dupicd-ov');
+    if (old) old.remove();
+    const ov = document.createElement('div');
+    ov.id = 'hlx-dupicd-ov';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:2147483600;display:flex;align-items:center;justify-content:center;font-family:"Segoe UI",Arial,sans-serif';
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#fff;border-radius:10px;padding:16px 20px;max-width:440px;box-shadow:0 12px 40px rgba(0,0,0,.35);border-top:4px solid #f59e0b';
+    const msg = document.createElement('div');
+    msg.style.cssText = 'font-size:15px;color:#1e293b;line-height:1.5';
+    msg.textContent = 'Mã ' + code + ' đã được chọn' + (rowNo ? ' ở dòng ' + rowNo : '') + ' rồi. Bạn vẫn muốn điền trùng mã này?';
+    const hint = document.createElement('div');
+    hint.style.cssText = 'font-size:12px;color:#64748b;margin-top:6px';
+    hint.textContent = 'Enter: Điền trùng · Esc: Hủy';
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:14px';
+    const mk = (label, bg) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.tabIndex = -1;
+      b.textContent = label;
+      b.style.cssText = 'border:0;border-radius:6px;padding:7px 16px;font-weight:700;cursor:pointer;color:#fff;background:' + bg;
+      b.addEventListener('mousedown', (ev) => ev.preventDefault()); // không cướp focus của ô chọn mã
+      return b;
+    };
+    const no = mk('Hủy', '#64748b');
+    const yes = mk('Điền trùng', '#d97706');
+    row.append(no, yes);
+    box.append(msg, hint, row);
+    ov.appendChild(box);
+    let closed = false;
+    const finish = (ok) => {
+      if (closed) return;
+      closed = true;
+      window.removeEventListener('keydown', onKey, true);
+      ov.remove();
+      if (ok) { try { onYes && onYes(); } catch (err) {} } else { try { onNo && onNo(); } catch (err) {} }
+    };
+    const onKey = (ev) => {
+      if (ev.key === 'Enter' || ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        finish(ev.key === 'Enter');
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    yes.addEventListener('click', () => finish(true));
+    no.addEventListener('click', () => finish(false));
+    ov.addEventListener('mousedown', (ev) => { if (ev.target === ov) ev.preventDefault(); });
+    ov.addEventListener('click', (ev) => { if (ev.target === ov) finish(false); });
+    document.body.appendChild(ov);
+  }
+
   function markDuplicateIcdOptions(panel) {
     if (!hlxFeatOn('misc')) return;
     const currentContainer = hlxCurrentIcdContainer();
@@ -1789,7 +1868,12 @@
       panel.querySelectorAll('.ng-option').forEach((opt) => {
         const text = opt.textContent || '';
         const code = text.split(' - ')[0].trim();
-        if (selectedCodes.length && selectedCodes.indexOf(code) !== -1) {
+        if (opt.getAttribute('data-hlx-dup-ok')) {
+          opt.classList.remove('icd-option-duplicate');
+        } else if (selectedCodes.length && selectedCodes.indexOf(code) !== -1) {
+          const rn = hlxDupIcdRowNo(code, currentContainer);
+          const want = rn ? ' ở dòng ' + rn : '';
+          if (opt.getAttribute('data-hlx-dup-row') !== want) opt.setAttribute('data-hlx-dup-row', want);
           opt.classList.add('icd-option-duplicate');
         } else {
           opt.classList.remove('icd-option-duplicate');
@@ -1831,6 +1915,24 @@
     }
   });
   if (!HLX_OFF) dropdownWatchObserver.observe(document.body, { childList: true, subtree: true });
+  hlxDocListen(
+    'click',
+    (e) => {
+      if (!hlxFeatOn('misc')) return;
+      const opt = e.target && e.target.closest ? e.target.closest('.ng-dropdown-panel .ng-option.icd-option-duplicate') : null;
+      if (!opt || opt.getAttribute('data-hlx-dup-ok')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      const code = (opt.textContent || '').split(' - ')[0].trim();
+      hlxConfirmDupIcd(code, hlxDupIcdRowNo(code, hlxCurrentIcdContainer()), () => {
+        opt.setAttribute('data-hlx-dup-ok', '1');
+        opt.classList.remove('icd-option-duplicate');
+        try { opt.click(); } catch (err) {}
+      }, null);
+    },
+    true
+  );
 
   // Ô Lý do khám: nếu đang trống thì điền sẵn "Tái khám" và bôi đen toàn bộ (gõ đè là thay luôn); nếu đã có nội dung thì chỉ focus, không đụng vào
   const HLX_DEFAULT_SYMPTOM = 'Tái khám';
@@ -8292,14 +8394,52 @@
     return v;
   }
 
+  // Chẩn đoán của lượt khám hiện tại: khối "Chẩn đoán ICD" (mỗi dòng: mã trong ng-select + tên trong ô icd-name-input)
+  function bsdhaScrapeIcd() {
+    let sels = [];
+    document.querySelectorAll('[title="Chẩn đoán ICD"]').forEach((lb) => {
+      if (!bsdhaVisible(lb)) return;
+      const row = lb.closest('.ui-form-group');
+      const sel = row && row.querySelector('app-icd-selector');
+      if (sel) sels.push(sel);
+    });
+    if (!sels.length) sels = Array.from(document.querySelectorAll('app-icd-selector')).filter(bsdhaVisible).slice(0, 1);
+    const out = [];
+    const seen = new Set();
+    sels.forEach((sel) => {
+      sel.querySelectorAll('tbody tr').forEach((tr) => {
+        const v = tr.querySelector('.ng-value');
+        const code = bsdhaClean(v ? v.textContent : '').replace(/\s+/g, '').toUpperCase();
+        if (!code || seen.has(code)) return;
+        seen.add(code);
+        const ni = tr.querySelector('input.icd-name-input');
+        const name = bsdhaClean(ni ? (ni.value || ni.getAttribute('title') || '') : '');
+        out.push(name ? name + ' (' + code + ')' : code);
+      });
+    });
+    return out.join('; ');
+  }
+
   function bsdhaScrapeExamPage() {
     const boxes = Array.from(document.querySelectorAll('[data-bootstro-title="TT bệnh nhân"]'));
     const box = boxes.find(bsdhaVisible);
     if (!box) return null;
     const head = box.querySelector('.width-per60') || box;
-    const nameEl = head.cloneNode(true);
-    nameEl.querySelectorAll('a, span, i, button, svg').forEach((n) => n.remove());
-    const p = { name: bsdhaClean(nameEl.textContent) };
+    // Tên bệnh nhân: giao diện mới đặt tên trong <span> riêng (cạnh giới tính, tuổi, Số BA); giao diện cũ là chữ trần trong ô
+    let pname = '';
+    for (const k of Array.from(head.children)) {
+      if (k.tagName !== 'SPAN' || k.querySelector('i, svg, a, button')) continue;
+      const t = bsdhaClean(k.textContent);
+      if (!t || /^(Nam|Nữ)$/i.test(t) || /tuổi|NS:|Số BA|\d{4}/i.test(t)) continue;
+      pname = t;
+      break;
+    }
+    if (!pname) {
+      const nameEl = head.cloneNode(true);
+      nameEl.querySelectorAll('a, span, i, button, svg').forEach((n) => n.remove());
+      pname = bsdhaClean(nameEl.textContent);
+    }
+    const p = { name: pname };
 
     if (head.querySelector('.fa-female')) p.sex = 'Nữ';
     else if (head.querySelector('.fa-male')) p.sex = 'Nam';
@@ -8320,6 +8460,8 @@
       const sp = cell.querySelector('span[title]');
       p.diagnosis = bsdhaFormatDiagnosis(sp ? sp.getAttribute('title') : cell.textContent);
     }
+    // Chẩn đoán lấy từ khối "Chẩn đoán ICD" của lượt khám này; không có thì dùng "Bệnh sử" như trước
+    try { const icd = bsdhaScrapeIcd(); if (icd) p.diagnosis = icd; } catch (err) {}
     return p;
   }
 
@@ -17826,6 +17968,102 @@ async function banPdfLines(PL, page) {
   async function apRefresh() { const j = await apFetch('/autopush/state'); if (j && j.ok) { apSrv = j; window.__hlxApSrv = j; try { if (window.__hlxShowLast) window.__hlxShowLast(); } catch (e) {} } return apSrv; }
   async function apRecord(d, how, key) { const rec = { t: nowLocalIso(), d: d, how: how, client: apId, key: key || '' }; lsSet('hlx-last-push', JSON.stringify(rec)); await apFetch('/autopush/done', { t: rec.t, d: d, how: how, slot: key || '' }); await apRefresh(); try { if (window.__hlxShowLast) window.__hlxShowLast(); } catch (e) {} }
   setInterval(() => { apRefresh(); }, 20000); setTimeout(apRefresh, 3000); // chỉ để hiển thị "Cập nhật cuối"
+
+  // ---- Nhắc đẩy số liệu thống kê khám bệnh lúc 7h00 và 7h30 mỗi ngày (chỉ ở trang Cấp cứu / Nội trú, không ở trang Khám bệnh) ----
+  // Số liệu cần đẩy là của HÔM QUA (ngoại trú theo ngày; nội trú chốt 7h29 sáng nay). Bấm nút trong popup = đẩy luôn như nút "Điền Google Sheet & Web".
+  const RM_KEY = 'hlx-remind-v1';
+  const RM_SLOTS = [{ id: '0700', label: '7h00', start: 7 * 60, end: 7 * 60 + 30, at: '07:00' }, { id: '0730', label: '7h30', start: 7 * 60 + 30, end: 9 * 60, at: '07:30' }];
+  const rmRoute = () => /^\/his\/(emergency|ipd)(\/|$)/.test(location.pathname || '');
+  const rmEnabled = () => { try { if (typeof hlxGetLicenseStatus === 'function' && !hlxGetLicenseStatus().valid) return false; } catch (e) { return false; } try { if (typeof window.__hlxIsEnabled === 'function' && !window.__hlxIsEnabled()) return false; } catch (e) {} return true; };
+  const rmLastPush = () => { // lần đẩy gần nhất của bất kỳ máy nào (máy này + máy chủ dùng chung)
+    let a = null, b = null;
+    try { a = JSON.parse(lsGet('hlx-last-push') || 'null'); } catch (e) {}
+    try { b = window.__hlxApSrv && window.__hlxApSrv.last; } catch (e) {}
+    if (a && b) return (b.t || '') >= (a.t || '') ? b : a;
+    return a || b || null;
+  };
+  async function rmPush(d, say) {
+    if (!stEl) { try { build(); } catch (e) {} }
+    const c = await collectSheet(d, say);
+    say('Đang gửi lên Google Sheet...');
+    const body = JSON.stringify({ key: GS_KEY, date: d, values: c.vs });
+    let link = GS_SHEET;
+    try {
+      const resp = await fetch(GS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body });
+      const j = await resp.json();
+      if (!j.ok) throw new Error(j.error || 'Apps Script báo lỗi');
+      if (j.gid !== undefined) link = GS_SHEET + '?gid=' + j.gid + '#gid=' + j.gid;
+    } catch (e) {
+      if (e instanceof TypeError) await fetch(GS_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body });
+      else throw e;
+    }
+    setLastPush(d, 'thủ công'); try { apRecord(d, 'thủ công', ''); } catch (e) {}
+    hlxLog('push');
+    let webMsg = null;
+    try {
+      const rr = await fetch(WORKER + '/web/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: WEB_KEY, date: d, v: c.v, rooms: c.rooms }) });
+      const jj = await rr.json(); if (!rr.ok || !jj.ok) throw new Error(jj.error || 'HTTP ' + rr.status);
+    } catch (e) { webMsg = e.message; }
+    return { link: link, webMsg: webMsg };
+  }
+  function rmShow(d, slot) {
+    if (document.getElementById('hlx-remind-ov')) return;
+    const el = (tag, css, txt) => { const x = document.createElement(tag); if (css) x.style.cssText = css; if (txt != null) x.textContent = txt; return x; };
+    const card = el('div', 'position:fixed;top:84px;left:50%;transform:translateX(-50%);width:min(460px,92vw);background:#fff;border-radius:12px;box-shadow:0 14px 44px rgba(0,0,0,.35);border-top:5px solid #0e8fa5;z-index:2147483500;font-family:"Segoe UI",Arial,sans-serif;padding:14px 18px 16px');
+    card.id = 'hlx-remind-ov';
+    const head = el('div', 'display:flex;align-items:center;justify-content:space-between;gap:10px');
+    head.appendChild(el('div', 'font-size:16px;font-weight:800;color:#0b3b66', '⏰ Nhắc đẩy số liệu thống kê khám bệnh'));
+    const x = el('button', 'border:0;background:transparent;font-size:18px;cursor:pointer;color:#64748b;line-height:1', '✕'); x.type = 'button'; x.title = 'Đóng';
+    head.appendChild(x);
+    const msg = el('div', 'margin-top:8px;font-size:14px;color:#1e293b;line-height:1.5');
+    msg.textContent = 'Đã đến ' + slot.label + '. Số liệu ngày ' + vn(d) + ' chưa được điền lên Google Sheet & trang web xem số liệu.';
+    const note = el('div', 'margin-top:4px;font-size:12px;color:#64748b', slot.id === '0700' ? 'Lưu ý: nội trú chốt lúc 7h29 sáng nay, nên đẩy lại sau 7h30 để đủ số.' : 'Số nội trú đã chốt đến 7h29 sáng nay.');
+    const sub = el('div', 'margin-top:8px;font-size:13px;color:#475569;display:none');
+    const row = el('div', 'display:flex;gap:8px;justify-content:flex-end;margin-top:12px');
+    const later = el('button', 'border:0;border-radius:6px;padding:8px 14px;font-weight:700;cursor:pointer;color:#fff;background:#64748b', 'Để sau'); later.type = 'button';
+    const go = el('button', 'border:0;border-radius:6px;padding:8px 16px;font-weight:800;cursor:pointer;color:#fff;background:linear-gradient(120deg,#0b3b66,#0e8fa5)', '⬆ Đẩy dữ liệu ngày ' + vn(d) + ' lên Google Sheet & Web'); go.type = 'button';
+    row.append(later, go);
+    card.append(head, msg, note, sub, row);
+    const close = () => { try { card.remove(); } catch (e) {} };
+    x.onclick = close; later.onclick = close;
+    let busy = false;
+    go.onclick = async () => {
+      if (busy) return; busy = true;
+      go.disabled = true; later.disabled = true; go.style.opacity = '.6';
+      sub.style.display = 'block'; sub.style.color = '#475569'; sub.textContent = 'Vui lòng chờ, đang lấy số liệu...';
+      try {
+        const r = await rmPush(d, (t) => { sub.textContent = t; });
+        row.remove(); note.remove();
+        sub.style.color = '#166534'; sub.style.fontWeight = '700'; sub.textContent = '';
+        sub.append('Đã điền xong dữ liệu ngày ' + vn(d) + '. ');
+        const a = el('a', 'color:#2563eb;text-decoration:underline', 'Mở Google Sheet'); a.href = r.link; a.target = '_blank'; a.rel = 'noopener'; sub.appendChild(a);
+        if (r.webMsg) { const w = el('div', 'color:#dc2626;margin-top:4px;font-weight:600', 'Chưa cập nhật được trang web xem số liệu: ' + r.webMsg); sub.appendChild(w); }
+        else { sub.append(' · '); const wa = el('a', 'color:#2563eb;text-decoration:underline', 'Mở web'); wa.href = WEB_URL; wa.target = '_blank'; wa.rel = 'noopener'; sub.appendChild(wa); }
+        const ok = el('div', 'text-align:right;margin-top:10px'); const b = el('button', 'border:0;border-radius:6px;padding:7px 16px;font-weight:700;cursor:pointer;color:#fff;background:#16a34a', 'Đóng'); b.type = 'button'; b.onclick = close; ok.appendChild(b); card.appendChild(ok);
+      } catch (e) {
+        sub.style.color = '#dc2626'; sub.style.fontWeight = '600'; sub.textContent = 'Lỗi: ' + (e && e.message ? e.message : e);
+        busy = false; go.disabled = false; later.disabled = false; go.style.opacity = '1'; go.textContent = '⬆ Thử lại';
+      }
+    };
+    (document.body || document.documentElement).appendChild(card);
+  }
+  function rmTick() {
+    try {
+      if (document.hidden || !rmRoute() || !rmEnabled()) return;
+      if (document.getElementById('hlx-remind-ov')) return;
+      const n = new Date(), mins = n.getHours() * 60 + n.getMinutes(), today = ymd(n);
+      let st = {}; try { st = JSON.parse(lsGet(RM_KEY) || '{}') || {}; } catch (e) { st = {}; }
+      if (st.day !== today) st = { day: today, done: {} };
+      const slot = RM_SLOTS.slice().reverse().find((sl) => mins >= sl.start && mins < sl.end && !st.done[sl.id]);
+      if (!slot) return;
+      const yd = ymd(new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1));
+      st.done[slot.id] = 1; lsSet(RM_KEY, JSON.stringify(st)); // mỗi mốc chỉ nhắc 1 lần/ngày
+      const lp = rmLastPush();
+      if (lp && lp.d === yd && String(lp.t || '') >= today + 'T' + slot.at) return; // đã đẩy số liệu hôm qua từ mốc này trở đi (máy nào cũng tính)
+      rmShow(yd, slot);
+    } catch (e) {}
+  }
+  setInterval(rmTick, 20000); setTimeout(rmTick, 5000);
 })(typeof unsafeWindow !== 'undefined' ? unsafeWindow : window, (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window).XMLHttpRequest);
 
   }
