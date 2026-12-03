@@ -1109,9 +1109,9 @@
 
     const sortArrow = (col) => khoSort.col === col ? (khoSort.dir === 'asc' ? ' ↑' : ' ↓') : ' ⇅';
     wrap.innerHTML = `<table><thead><tr>
-      <th class="kho-sort-th" data-col="drug_name" style="cursor:pointer;">Thuốc${sortArrow('drug_name')}</th>
+      <th class="kho-sort-th" data-col="drug_name" style="cursor:pointer;">Tên thương mại${sortArrow('drug_name')}</th>
+      <th class="kho-sort-th" data-col="ten_goc" style="cursor:pointer;">Tên hoạt chất${sortArrow('ten_goc')}</th>
       <th class="kho-sort-th" data-col="unit" style="cursor:pointer;">ĐVT${sortArrow('unit')}</th>
-      <th class="kho-sort-th" data-col="unit_price" style="cursor:pointer;">Đơn giá${sortArrow('unit_price')}</th>
       <th class="kho-sort-th" data-col="stock_qty" style="cursor:pointer;">Tồn kho${sortArrow('stock_qty')}</th>
     </tr></thead><tbody>
       ${sorted.map((r) => {
@@ -1122,8 +1122,8 @@
           : wl === 'low' ? ' <span style="background:#fef3c7;color:#b45309;border-radius:4px;padding:0 5px;font-size:11px;font-weight:700;">⚠ Sắp hết</span>' : '';
         return `<tr data-id="${r.id}">
           <td><b>${esc(r.drug_name)}</b></td>
+          <td class="muted">${esc(r.ten_goc || '')}</td>
           <td class="muted">${esc(r.unit || '')}</td>
-          <td>${editable ? `<input class="price-input" type="number" step="0.01" value="${r.unit_price}">` : fmtVnd(r.unit_price)}</td>
           <td style="${qtyStyle}">${editable ? `<input class="num-input" type="number" step="0.01" value="${qty}">` : `${esc(qty)}${badge}`}</td>
         </tr>`;
       }).join('')}
@@ -1142,9 +1142,7 @@
     if (editable) {
       wrap.querySelectorAll('tr[data-id]').forEach((tr) => {
         const id = Number(tr.getAttribute('data-id'));
-        const priceInput = tr.querySelector('.price-input');
         const qtyInput = tr.querySelector('.num-input');
-        if (priceInput) priceInput.addEventListener('change', () => callWorker('inventory_update_one', { id, unit_price: priceInput.value }));
         if (qtyInput) qtyInput.addEventListener('change', () => callWorker('inventory_update_one', { id, stock_qty: qtyInput.value }));
       });
     }
