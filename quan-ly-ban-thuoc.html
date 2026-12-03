@@ -838,27 +838,38 @@
     }
     return -1;
   }
-  // Cột tồn kho cần xử lý riêng: nhiều file kiểm kê có RẤT NHIỀU cột "Tồn ..."
-  // ứng với từng mốc ngày (Tồn đầu, Tồn cuối, TỒN 24/08, TỒN 26/08...), và cột
-  // đúng nhất luôn là cột "Tồn ..." NẰM CUỐI CÙNG (bên phải nhất, tức mốc gần nhất) —
-  // trừ "Tồn đầu" (đầu kỳ, luôn sai vì đã lỗi thời ngay từ đầu bảng).
-  function pickStockCol(headers) {
-    const norm = headers.map(normalizeVN);
-    // Ưu tiên tên cột rõ ràng, không mập mờ theo ngày tháng
+  // Cột tồn kho: ưu tiên cột có tên rõ ràng ("Tồn kho", "Số lượng tồn") nếu file có;
+  // nếu không thì LẤY CỐ ĐỊNH CỘT E (cột thứ 5) — đúng mẫu "DANH SÁCH THUỐC NHÀ THUỐC" (cột E là tồn kho đã kiểm kê).
+  // Các cột phía sau (F, G…) bị bỏ qua dù có tiêu đề là ngày tháng.
+  const STOCK_FIXED_COL = 4; // cột E (0 = A, 1 = B, ...)
+  function pickStockCols(headers) {
     const explicit = pickDrugCol(headers, ['ton kho', 'so luong ton']);
-    if (explicit !== -1) return explicit;
-    // Nếu có nhiều cột dạng "tồn ..." hoặc "thực tế ..." theo mốc thời gian
-    // (VD: "TỒN 24/08", "THỰC TẾ 17/09"...), lấy cột cuối cùng (mới nhất) —
-    // trừ "Tồn đầu" (đầu kỳ, luôn lỗi thời).
-    let lastTonIdx = -1;
-    for (let i = 0; i < norm.length; i++) {
-      const h = norm[i];
-      const isTon = h.startsWith('ton') && !h.startsWith('ton dau');
-      const isThucTe = h.startsWith('thuc te');
-      if (isTon || isThucTe) lastTonIdx = i;
+    if (explicit !== -1) return [explicit];
+    return headers.length > STOCK_FIXED_COL ? [STOCK_FIXED_COL] : [];
+  }
+  function pickStockCol(headers) { const c = pickStockCols(headers); return c.length ? c[c.length - 1] : -1; }
+  // Đọc 1 ô số lượng: hỗ trợ số, "1.200", "1,5", và ô dạng "+21"/"-3" (cộng/trừ so với mốc trước đó).
+  function parseStockCell(v) {
+    if (typeof v === 'number') return isFinite(v) ? { v, delta: false } : null;
+    let t = String(v == null ? '' : v).trim();
+    if (!t) return null;
+    let delta = false;
+    if (/^[+\-−]\s*\d/.test(t)) delta = true;
+    t = t.replace(/\s+/g, '').replace('−', '-');
+    if (/^[+\-]?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+    else t = t.replace(',', '.');
+    const n = parseFloat(t);
+    return isFinite(n) ? { v: n, delta } : null;
+  }
+  // Giá trị tồn của 1 dòng: duyệt các cột từ trái sang phải; ô trống bỏ qua; ô "+n/-n" cộng/trừ vào mốc trước.
+  function stockFromRow(r, idxs) {
+    let cur;
+    for (const i of idxs) {
+      const c = parseStockCell(r[i]);
+      if (!c) continue;
+      cur = c.delta ? (cur || 0) + c.v : c.v;
     }
-    if (lastTonIdx !== -1) return lastTonIdx;
-    return pickDrugCol(headers, ['so luong']);
+    return cur;
   }
   // Dò dòng header thật trong N dòng đầu (bỏ qua các dòng tiêu đề gộp ô, dòng trống...).
   // Chấm điểm mỗi dòng theo số cột khớp được với các nhóm cột đã biết; dòng nào có
@@ -891,9 +902,9 @@
     // 2 cột này không bắt buộc — có thì nạp kèm giá/tồn luôn trong 1 lần, không có thì bỏ qua
     // (giữ nguyên giá/tồn cũ trong CSDL, xem thuoc_import_bulk ở Worker).
     const priceIdx = pickDrugCol(headers, ['don gia']);
-    const stockIdx = pickStockCol(headers);
+    const stockIdxs = pickStockCols(headers);
     if (brandIdx === -1) throw new Error('Không tìm thấy cột "Tên thương mại"/"Tên biệt dược" trong file.');
-    return rows.slice(headerRowIdx + 1)
+    const result = rows.slice(headerRowIdx + 1)
       .map((r) => {
         const d = {
           brand: String(r[brandIdx] || '').trim(),
@@ -901,11 +912,13 @@
           form: formIdx !== -1 ? String(r[formIdx] || '').trim() : '',
         };
         if (formIdx !== -1) d.unit = d.form;
-        if (priceIdx !== -1) d.unit_price = parseFloat(r[priceIdx]) || 0;
-        if (stockIdx !== -1) d.stock_qty = parseFloat(r[stockIdx]) || 0;
+        if (priceIdx !== -1) d.unit_price = Math.max(0, (parseStockCell(r[priceIdx]) || { v: 0 }).v); // hiểu cả "1.500" (1.500 đồng)
+        if (stockIdxs.length) { const sv = stockFromRow(r, stockIdxs); if (sv !== undefined) d.stock_qty = Math.max(0, sv); }
         return d;
       })
       .filter((d) => d.brand);
+    result.stockCols = stockIdxs.map((i) => String(headers[i]).trim());
+    return result;
   }
 
   // "Trong Bệnh viện": nạp qua Worker — hiện popup chọn cách nạp trước khi gửi lên server.
@@ -917,7 +930,10 @@
     _pendingImportRows = parsed;
     const overlay = document.getElementById('importModeOverlay');
     const info = document.getElementById('importModeFileInfo');
-    if (info) info.textContent = `File: ${fileName} — ${parsed.length} dòng thuốc đọc được.`;
+    if (info) info.textContent = `File: ${fileName} — ${parsed.length} dòng thuốc đọc được. ` +
+      (parsed.stockCols && parsed.stockCols.length
+        ? `Tồn kho lấy từ cột: ${parsed.stockCols.join(' → ')} (cố định cột E nếu file không có cột "Tồn kho"; ô trống giữ nguyên tồn cũ).`
+        : 'Không thấy cột tồn kho trong file — giữ nguyên tồn cũ.');
     if (overlay) overlay.classList.add('show');
   }
   function hideImportModeModal() {
