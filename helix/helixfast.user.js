@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Helixfast
 // @namespace    https://his.benhvienbinhduong.org.vn/
-// @version      2.42
+// @version      2.43
 // @description  Tiện ích Helix
 // @match        https://his.benhvienbinhduong.org.vn/*
 // @run-at       document-start
@@ -84,7 +84,7 @@
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.42';
+  const HELIXFAST_VERSION = '2.43';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
@@ -104,7 +104,7 @@
     { id: 'exam_auto', name: 'Tự điền / tự bấm khi khám (triệu chứng, Bắt đầu khám, chọn thuốc đầu, phân trang...)', pages: ['exam', 'ipd', 'emerg', 'other'],
       desc: ['Ô Lý do khám: tự focus, điền sẵn "Tái khám" và bôi đen khi ô mở và còn trống', 'Bấm đúp dòng bệnh nhân: tự bấm Bắt đầu khám', 'Tự chọn thuốc đầu trong danh sách, tự đặt phân trang 100 dòng'] },
     { id: 'quick', name: 'Chọn nhanh Toàn thân, Các bộ phận, CLS, Hướng điều trị', pages: ['exam', 'ipd', 'emerg'],
-      desc: ['Hộp chọn nhanh Toàn thân / Các bộ phận', 'Hộp chọn nhanh CLS và Hướng điều trị'] },
+      desc: ['Hộp chọn nhanh Toàn thân / Các bộ phận', 'Hộp chọn nhanh CLS và Hướng điều trị', 'Nút chọn nhanh bệnh lý nền dưới ô Tiền sử bản thân (Tăng huyết áp, Đái tháo đường, Rối loạn lipid máu, ...)'] },
     { id: 'cap', name: 'Tự viết hoa chữ đầu dòng', pages: ['exam', 'ipd', 'emerg'],
       desc: ['Tự viết hoa chữ cái đầu dòng khi gõ'] },
     { id: 'icdfill', name: 'Tự điền Chẩn đoán ra viện / ICD từ Chẩn đoán ban đầu', pages: ['exam', 'ipd', 'emerg'],
@@ -116,7 +116,8 @@
     { id: 'benhan', name: 'Tab Bệnh án (vỏ bệnh án) tự điền + nút chọn nhanh', pages: ['ipd'],
       desc: ['Tự chọn Trực tiếp vào / Nơi giới thiệu; tự điền Vào ngày thứ, Quá trình bệnh lý, Bản thân, Gia đình, Toàn thân, các cơ quan, CLS cần làm',
         'Nút chọn nhanh Tiên lượng, Phương pháp điều trị, Tình trạng người bệnh ra viện; điền sẵn Hướng dẫn điều trị, Hướng điều trị tiếp theo',
-        'Nút ✨ Tạo tóm tắt bệnh án và ⤓ Trích xuất kết quả xét nghiệm; tự cộng Số tờ Toàn bộ hồ sơ'] },
+        'Nút ✨ Tạo tóm tắt bệnh án và ⤓ Trích xuất kết quả xét nghiệm; tự cộng Số tờ Toàn bộ hồ sơ',
+        'Mục VI \"Chẩn đoán khi vào khoa điều trị\": tự điền Bệnh chính / Bệnh kèm theo từ mã ICD đã nhập ở mục II \"CHẨN ĐOÁN\" (chỉ điền khi ô còn trống)'] },
     { id: 'benhan_nt', name: 'Khám bệnh: popup Bệnh án ngoại trú tự điền từ tab Khám bệnh', pages: ['exam'],
       desc: ['Mở popup Bệnh án ngoại trú: tự lấy Toàn thân, Các bộ phận, Đã xử lý, Quá trình bệnh lý, Tóm tắt CLS, Phương pháp điều trị, Hướng điều trị tiếp theo, ngày khám (từ ngày / đến ngày), Nơi giới thiệu = Tự đến',
         'Tự chọn mã ICD: Chẩn đoán khi ra viện / Bệnh chính / Bệnh kèm theo theo danh sách ICD của tab Khám bệnh'] },
@@ -1081,7 +1082,7 @@
     if (!inputEl || inputEl.value.trim() !== '') return;
     document.body.classList.add('icd-flicker-guard');
     setTimeout(() => {
-      closeIcdDropdownIfEmpty(inputEl);
+      try { closeIcdDropdownIfEmpty(inputEl); } catch (err) {}
       setTimeout(() => {
         document.body.classList.remove('icd-flicker-guard');
       }, 120);
@@ -1122,6 +1123,78 @@
       const opened = (c && c.querySelector('.ng-select-opened')) || document.querySelector('.ng-dropdown-panel');
       if (opened) closeIcdDropdownIfEmpty(inp);
     }, 40);
+  }
+
+  // Chốt chặn cờ "icd-flicker-guard" (ẩn danh sách gợi ý khi vừa nhấp vào ô mã trống): nếu cờ bị kẹt thì danh sách vẫn tồn tại nhưng bị ẩn
+  // (gõ mã không thấy danh sách tên, Enter vẫn chọn được). Gỡ cờ ngay khi người dùng gõ chữ, và tự gỡ nếu cờ tồn tại quá lâu.
+  hlxDocListen(
+    'input',
+    (e) => {
+      const t = e.target;
+      if (!t || !t.matches || !t.matches(ICD_INPUT_SELECTOR)) return;
+      if ((t.value || '').trim() !== '') {
+        try { hlxEndIcdGuard(); } catch (err) {} document.body.classList.remove('icd-flicker-guard');
+        if (e.isTrusted) hlxIcdHealSchedule(t);
+      }
+    },
+    true
+  );
+  // Tự chữa: đã gõ mã mà sau ~0,45 giây vẫn không có danh sách gợi ý nào đang hiện (hay gặp ngay sau khi Enter nhảy sang dòng ICD kế tiếp)
+  // thì gửi lại sự kiện gõ để ng-select tìm và mở danh sách; nếu vẫn chưa được thì rời/nhận lại ô nhập rồi gửi lại. Có ghi chẩn đoán vào Console.
+  // Danh sách coi là "đang hiện" khi: CSS không ẩn, không trong suốt, có kích thước thật và nằm trong khung nhìn
+  function hlxIcdPanelInfo(pn) {
+    const cs = getComputedStyle(pn), r = pn.getBoundingClientRect();
+    const inView = r.width > 40 && r.height > 12 && r.bottom > 0 && r.top < (window.innerHeight || 0) && r.right > 0 && r.left < (window.innerWidth || 0);
+    return {
+      ok: cs.visibility !== 'hidden' && cs.display !== 'none' && parseFloat(cs.opacity || '1') > 0.05 && inView,
+      desc: 'rect=' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + ', opacity=' + cs.opacity +
+        ', visibility=' + cs.visibility + ', display=' + cs.display + ', z=' + cs.zIndex + ', pos=' + cs.position + ', top=' + cs.top + ', left=' + cs.left +
+        ', số option=' + pn.querySelectorAll('.ng-option').length + ', cuộn=' + Math.round(window.pageYOffset || 0)
+    };
+  }
+  function hlxIcdPanelVisible() {
+    return Array.from(document.querySelectorAll('.ng-dropdown-panel')).some((pn) => hlxIcdPanelInfo(pn).ok);
+  }
+  const hlxIcdHealTimers = new WeakMap();
+  function hlxIcdHealSchedule(inp) {
+    const old = hlxIcdHealTimers.get(inp);
+    if (old) clearTimeout(old);
+    let step = 0;
+    const tick = () => {
+      try {
+        if (!inp.isConnected || (inp.value || '').trim() === '' || document.activeElement !== inp) return;
+        if (hlxIcdPanelVisible()) return;
+        step++;
+        const pns = Array.from(document.querySelectorAll('.ng-dropdown-panel'));
+        try {
+          const c = inp.closest(ICD_CONTAINER_SELECTOR);
+          console.warn('[Helixfast] danh sách ICD không hiện (lần ' + step + '): cờ ẩn=' + document.body.classList.contains('icd-flicker-guard') +
+            ', ng-select mở=' + !!(c && c.querySelector('.ng-select-opened')) + ', số panel=' + pns.length + (pns[0] ? ' | ' + hlxIcdPanelInfo(pns[0]).desc : ''));
+        } catch (err) {}
+        document.body.classList.remove('icd-flicker-guard');
+        if (step === 1) {
+          // Ép danh sách hiện rõ và buộc ng-select tính lại vị trí (nó tính lại khi trang cuộn/đổi cỡ)
+          pns.forEach((pn) => { pn.style.setProperty('opacity', '1', 'important'); pn.style.setProperty('visibility', 'visible', 'important'); });
+          try { window.dispatchEvent(new Event('resize')); window.dispatchEvent(new Event('scroll')); } catch (err) {}
+        } else {
+          if (step === 3) { try { inp.blur(); inp.focus(); } catch (err) {} }
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        if (step < 4) hlxIcdHealTimers.set(inp, setTimeout(tick, 450));
+      } catch (err) {}
+    };
+    hlxIcdHealTimers.set(inp, setTimeout(tick, 450));
+  }
+  if (!HLX_OFF) {
+    let hlxGuardSeenAt = 0;
+    setInterval(() => {
+      try {
+        if (!document.body || !document.body.classList.contains('icd-flicker-guard')) { hlxGuardSeenAt = 0; return; }
+        const now = Date.now();
+        if (!hlxGuardSeenAt) { hlxGuardSeenAt = now; return; }
+        if (now - hlxGuardSeenAt > 1800) { try { hlxEndIcdGuard(); } catch (err) {} document.body.classList.remove('icd-flicker-guard'); hlxGuardSeenAt = 0; }
+      } catch (err) {}
+    }, 300);
   }
 
   // Trang Khám bệnh: Bệnh sử <-> Diễn biến vào viện (ô ghi chú) đồng bộ hai chiều khi người dùng gõ vào 1 trong 2 ô
@@ -1671,32 +1744,7 @@
         }
       }
 
-      if (openPanel) {
-        const markedOpt =
-          openPanel.querySelector('.ng-option.ng-option-marked') ||
-          openPanel.querySelector('.ng-option.ng-option-selected');
-        if (markedOpt && markedOpt.classList.contains('icd-option-duplicate')) {
-
-          const ownContainer = currentInput.closest(ICD_CONTAINER_SELECTOR);
-          const ownValueEl = ownContainer ? ownContainer.querySelector('.ng-value') : null;
-          const ownCode = ownValueEl ? ownValueEl.textContent.replace(/[×x]\s*$/i, '').trim() : '';
-          const markedCode = (markedOpt.textContent || '').split(' - ')[0].trim();
-          const isOwn = ownCode && (ownCode === markedCode || ownCode.indexOf(markedCode) === 0);
-          if (!isOwn && !markedOpt.getAttribute('data-hlx-dup-ok')) {
-            e.preventDefault();
-            e.stopPropagation();
-            e.stopImmediatePropagation();
-            hlxConfirmDupIcd(markedCode, hlxDupIcdRowNo(markedCode, ownContainer), () => {
-              markedOpt.setAttribute('data-hlx-dup-ok', '1');
-              markedOpt.classList.remove('icd-option-duplicate');
-              try { markedOpt.click(); } catch (err) {}
-              setTimeout(advance, ICD_ENTER_FOCUS_DELAY);
-            }, () => { try { currentInput.focus(); } catch (err) {} });
-            return;
-          }
-          markedOpt.classList.remove('icd-option-duplicate');
-        }
-      }
+      // Mã trùng chỉ được đánh dấu màu vàng để người dùng biết; Enter có nhận mã hay không do web (HIS) tự xử lý.
 
       function advance() {
 
@@ -1737,7 +1785,17 @@
         }
       }
 
-      setTimeout(advance, ICD_ENTER_FOCUS_DELAY);
+      let advWaited = 0;
+      const tryAdvance = () => {
+        const own = currentInput.closest(ICD_CONTAINER_SELECTOR);
+        if (own && !own.querySelector('.ng-value')) {
+          // Web chưa/không nhận mã: chờ thêm một chút; vẫn không có thì ở lại ô này (không tự thêm dòng trống)
+          if (advWaited < 400) { advWaited += 80; setTimeout(tryAdvance, 80); }
+          return;
+        }
+        advance();
+      };
+      setTimeout(tryAdvance, ICD_ENTER_FOCUS_DELAY);
     },
     true
   );
@@ -1764,9 +1822,18 @@
     true
   );
 
+  // Phạm vi so trùng: cùng mục của bệnh án nội trú (vd. mục VI "Chẩn đoán khi vào khoa điều trị" gồm Bệnh chính/Bệnh kèm theo/Phân biệt),
+  // không gộp mã ở các mục ICD khác của cả trang. Trang Khám bệnh: cả khối Chẩn đoán ICD.
+  function hlxIcdDupScope(container) {
+    try {
+      const sec = container && container.closest ? container.closest('section.lc-modern-section, .lc-modern-section__body') : null;
+      if (sec) return sec;
+    } catch (err) {}
+    return document;
+  }
   function getSelectedIcdCodes(excludeContainer) {
     const codes = [];
-    document.querySelectorAll(ICD_CONTAINER_SELECTOR).forEach((container) => {
+    hlxIcdDupScope(excludeContainer).querySelectorAll(ICD_CONTAINER_SELECTOR).forEach((container) => {
       if (container === excludeContainer) return;
       const valueEl = container.querySelector('.ng-value');
       const code = valueEl ? valueEl.textContent.trim() : '';
@@ -1794,71 +1861,21 @@
     return document.querySelector(ICD_CONTAINER_SELECTOR + '.icd-row-focused');
   }
 
-  // Số dòng (1,2,...) đang có mã này, để báo trong dấu hiệu/popup
-  function hlxDupIcdRowNo(code, excludeContainer) {
-    const cs = Array.from(document.querySelectorAll(ICD_CONTAINER_SELECTOR));
+  // Nơi đang có mã này, để ghi trong dấu hiệu: tên ô (vd. "Bệnh chính") nếu là biểu mẫu nhiều ô, không thì số dòng
+  function hlxDupIcdWhere(code, excludeContainer) {
+    const cs = Array.from(hlxIcdDupScope(excludeContainer).querySelectorAll(ICD_CONTAINER_SELECTOR));
     for (let i = 0; i < cs.length; i++) {
       if (cs[i] === excludeContainer) continue;
       const v = cs[i].querySelector('.ng-value');
-      if (v && v.textContent.replace(/[×x]\s*$/i, '').trim() === code) return i + 1;
-    }
-    return 0;
-  }
-  // Popup hỏi có dùng lại mã đã chọn không. Enter = Điền trùng, Esc = Hủy. Các nút không lấy focus nên danh sách mã vẫn mở.
-  function hlxConfirmDupIcd(code, rowNo, onYes, onNo) {
-    const old = document.getElementById('hlx-dupicd-ov');
-    if (old) old.remove();
-    const ov = document.createElement('div');
-    ov.id = 'hlx-dupicd-ov';
-    ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:2147483600;display:flex;align-items:center;justify-content:center;font-family:"Segoe UI",Arial,sans-serif';
-    const box = document.createElement('div');
-    box.style.cssText = 'background:#fff;border-radius:10px;padding:16px 20px;max-width:440px;box-shadow:0 12px 40px rgba(0,0,0,.35);border-top:4px solid #f59e0b';
-    const msg = document.createElement('div');
-    msg.style.cssText = 'font-size:15px;color:#1e293b;line-height:1.5';
-    msg.textContent = 'Mã ' + code + ' đã được chọn' + (rowNo ? ' ở dòng ' + rowNo : '') + ' rồi. Bạn vẫn muốn điền trùng mã này?';
-    const hint = document.createElement('div');
-    hint.style.cssText = 'font-size:12px;color:#64748b;margin-top:6px';
-    hint.textContent = 'Enter: Điền trùng · Esc: Hủy';
-    const row = document.createElement('div');
-    row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:14px';
-    const mk = (label, bg) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.tabIndex = -1;
-      b.textContent = label;
-      b.style.cssText = 'border:0;border-radius:6px;padding:7px 16px;font-weight:700;cursor:pointer;color:#fff;background:' + bg;
-      b.addEventListener('mousedown', (ev) => ev.preventDefault()); // không cướp focus của ô chọn mã
-      return b;
-    };
-    const no = mk('Hủy', '#64748b');
-    const yes = mk('Điền trùng', '#d97706');
-    row.append(no, yes);
-    box.append(msg, hint, row);
-    ov.appendChild(box);
-    let closed = false;
-    const finish = (ok) => {
-      if (closed) return;
-      closed = true;
-      window.removeEventListener('keydown', onKey, true);
-      ov.remove();
-      if (ok) { try { onYes && onYes(); } catch (err) {} } else { try { onNo && onNo(); } catch (err) {} }
-    };
-    const onKey = (ev) => {
-      if (ev.key === 'Enter' || ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        ev.stopImmediatePropagation();
-        finish(ev.key === 'Enter');
+      if (v && v.textContent.replace(/[×x]\s*$/i, '').trim() === code) {
+        const fld = cs[i].closest('app-icd-selector-field');
+        const lb = fld ? fld.querySelector('label') : null;
+        const nm = lb ? (lb.textContent || '').replace(/\s+/g, ' ').trim() : '';
+        return nm ? ' ở ô "' + nm + '"' : ' ở dòng ' + (i + 1);
       }
-    };
-    window.addEventListener('keydown', onKey, true);
-    yes.addEventListener('click', () => finish(true));
-    no.addEventListener('click', () => finish(false));
-    ov.addEventListener('mousedown', (ev) => { if (ev.target === ov) ev.preventDefault(); });
-    ov.addEventListener('click', (ev) => { if (ev.target === ov) finish(false); });
-    document.body.appendChild(ov);
+    }
+    return '';
   }
-
   function markDuplicateIcdOptions(panel) {
     if (!hlxFeatOn('misc')) return;
     const currentContainer = hlxCurrentIcdContainer();
@@ -1868,11 +1885,8 @@
       panel.querySelectorAll('.ng-option').forEach((opt) => {
         const text = opt.textContent || '';
         const code = text.split(' - ')[0].trim();
-        if (opt.getAttribute('data-hlx-dup-ok')) {
-          opt.classList.remove('icd-option-duplicate');
-        } else if (selectedCodes.length && selectedCodes.indexOf(code) !== -1) {
-          const rn = hlxDupIcdRowNo(code, currentContainer);
-          const want = rn ? ' ở dòng ' + rn : '';
+        if (selectedCodes.length && selectedCodes.indexOf(code) !== -1) {
+          const want = hlxDupIcdWhere(code, currentContainer);
           if (opt.getAttribute('data-hlx-dup-row') !== want) opt.setAttribute('data-hlx-dup-row', want);
           opt.classList.add('icd-option-duplicate');
         } else {
@@ -1915,25 +1929,6 @@
     }
   });
   if (!HLX_OFF) dropdownWatchObserver.observe(document.body, { childList: true, subtree: true });
-  hlxDocListen(
-    'click',
-    (e) => {
-      if (!hlxFeatOn('misc')) return;
-      const opt = e.target && e.target.closest ? e.target.closest('.ng-dropdown-panel .ng-option.icd-option-duplicate') : null;
-      if (!opt || opt.getAttribute('data-hlx-dup-ok')) return;
-      e.preventDefault();
-      e.stopPropagation();
-      e.stopImmediatePropagation();
-      const code = (opt.textContent || '').split(' - ')[0].trim();
-      hlxConfirmDupIcd(code, hlxDupIcdRowNo(code, hlxCurrentIcdContainer()), () => {
-        opt.setAttribute('data-hlx-dup-ok', '1');
-        opt.classList.remove('icd-option-duplicate');
-        try { opt.click(); } catch (err) {}
-      }, null);
-    },
-    true
-  );
-
   // Ô Lý do khám: nếu đang trống thì điền sẵn "Tái khám" và bôi đen toàn bộ (gõ đè là thay luôn); nếu đã có nội dung thì chỉ focus, không đụng vào
   const HLX_DEFAULT_SYMPTOM = 'Tái khám';
   // Điền "Tái khám" nếu ô đang mở + trống; withFocus: focus và bôi đen luôn. Trả về true nếu đã điền.
@@ -9615,6 +9610,122 @@
     place();
   }
 
+  // ---- Nút chọn nhanh "Tiền sử bản thân" (bệnh lý nền thường gặp) ngay dưới ô nhập ----
+  // Bấm nút: thêm bệnh vào ô (bỏ chữ mặc định "Chưa phát hiện bệnh bất thường"); bấm lại: bỏ bệnh đó. Chữ bác sĩ tự gõ được giữ nguyên.
+  const TS_DEFAULT = 'Chưa phát hiện bệnh bất thường';
+  const TS_OPTIONS = [
+    'Tăng huyết áp', 'Đái tháo đường', 'Rối loạn lipid máu', 'Bệnh tim thiếu máu cục bộ', 'Gout', 'COPD', 'Hen phế quản',
+    'Viêm dạ dày và tá tràng', 'GERD', 'Phì đại tuyến tiền liệt', 'Giãn tĩnh mạch chi dưới',
+    'Suy tim', 'Rung nhĩ', 'Đột quỵ não', 'Bệnh thận mạn', 'Bệnh tuyến giáp', 'Thoái hóa khớp', 'Thoái hóa cột sống',
+    'Loãng xương', 'Viêm gan B mạn', 'Mất ngủ', 'Viêm mũi dị ứng',
+  ];
+  const TS_CUSTOM_KEY = 'hlx_ts_custom_v1';
+  const tsNorm = (x) => String(x || '').trim().replace(/[.\s]+$/, '').toLowerCase();
+  const tsParts = (v) => String(v || '').split(/\s*[,;\n]\s*/).map((x) => x.trim().replace(/\.+$/, '').trim()).filter(Boolean);
+  function tsCustom() { try { const a = JSON.parse(localStorage.getItem(TS_CUSTOM_KEY) || '[]'); return Array.isArray(a) ? a.filter((x) => typeof x === 'string' && x.trim()) : []; } catch (e) { return []; } }
+  function tsSaveCustom(a) { try { localStorage.setItem(TS_CUSTOM_KEY, JSON.stringify(a)); } catch (e) {} }
+  function tsFmt(o, i) { // chữ đầu: viết hoa nếu là phần đầu câu, viết thường nếu ở giữa (trừ từ viết tắt như COPD, GERD)
+    if (/^[A-ZĐ]{2,}\b/.test(o)) return o;
+    return (i === 0 ? o.charAt(0).toUpperCase() : o.charAt(0).toLowerCase()) + o.slice(1);
+  }
+  function tsBuild(parts) { return parts.length ? parts.map((p, i) => tsFmt(p, i)).join(', ') : TS_DEFAULT; }
+  function tsEnsureCss() {
+    if (document.getElementById('hlx-ts-css')) return;
+    const st = document.createElement('style');
+    st.id = 'hlx-ts-css';
+    st.textContent =
+      '.hlx-ts-box{display:flex;flex-wrap:wrap;gap:5px 6px;margin:6px 0 2px 0;clear:both;width:100%;box-sizing:border-box}' +
+      '.hlx-ts-box button{border:1px solid #0e8fa5;background:#fff;color:#0b6b7d;border-radius:14px;padding:1px 10px;font-size:12px;line-height:20px;cursor:pointer;white-space:nowrap}' +
+      '.hlx-ts-box button:hover{background:#e6f6f9}' +
+      '.hlx-ts-box button.on{background:#15803d;border-color:#15803d;color:#fff;font-weight:700}' +
+      '.hlx-ts-box button.hlx-ts-reset{border-color:#94a3b8;color:#475569}' +
+      '.hlx-ts-box button.hlx-ts-add{border-style:dashed;color:#2563eb;border-color:#2563eb}';
+    (document.head || document.documentElement).appendChild(st);
+  }
+  function tsToggle(ta, name, on) {
+    const norm = tsNorm(name);
+    const parts = tsParts(ta.value).filter((x) => tsNorm(x) !== tsNorm(TS_DEFAULT) && tsNorm(x) !== norm);
+    if (on) parts.push(name);
+    const text = tsBuild(parts);
+    ipdWriteVerified('ts', [{ get: () => ta, text: text }]);
+  }
+  function tsRefresh(box, ta) {
+    if (box._hlxHold && Date.now() < box._hlxHold) return;
+    const have = tsParts(ta.value).map(tsNorm);
+    box.querySelectorAll('button[data-ts]').forEach((b) => {
+      const want = have.indexOf(tsNorm(b.getAttribute('data-ts'))) !== -1;
+      if (b.classList.contains('on') !== want) b.classList.toggle('on', want);
+    });
+  }
+  function tsBuildBox(ta) {
+    tsEnsureCss();
+    const box = document.createElement('div');
+    box.className = 'hlx-ts-box';
+    const mk = (name, extra) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = name;
+      b.setAttribute('data-ts', name);
+      if (extra) b.title = extra;
+      b.addEventListener('mousedown', (e) => e.preventDefault()); // không làm ô nhập mất focus
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        box._hlxHold = Date.now() + 700;
+        const on = !b.classList.contains('on');
+        b.classList.toggle('on', on);
+        tsToggle(ta, name, on);
+      });
+      return b;
+    };
+    TS_OPTIONS.forEach((o) => box.appendChild(mk(o)));
+    tsCustom().forEach((o) => {
+      const b = mk(o, 'Bệnh lý do bạn thêm (chuột phải để xóa khỏi danh sách)');
+      b.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        if (!window.confirm('Xóa "' + o + '" khỏi danh sách nút chọn nhanh?')) return;
+        tsSaveCustom(tsCustom().filter((x) => x !== o));
+        box.remove();
+      });
+      box.appendChild(b);
+    });
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'hlx-ts-add';
+    add.textContent = '＋ Thêm';
+    add.title = 'Thêm bệnh lý nền của riêng bạn vào danh sách nút';
+    add.addEventListener('mousedown', (e) => e.preventDefault());
+    add.addEventListener('click', (e) => {
+      e.preventDefault();
+      const v = (window.prompt('Nhập tên bệnh lý nền cần thêm nút chọn nhanh:') || '').trim();
+      if (!v) return;
+      const all = TS_OPTIONS.concat(tsCustom()).map(tsNorm);
+      if (all.indexOf(tsNorm(v)) === -1) tsSaveCustom(tsCustom().concat([v]));
+      box.remove();
+    });
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'hlx-ts-reset';
+    reset.textContent = 'Chưa phát hiện bệnh bất thường';
+    reset.addEventListener('mousedown', (e) => e.preventDefault());
+    reset.addEventListener('click', (e) => {
+      e.preventDefault();
+      box._hlxHold = Date.now() + 700;
+      box.querySelectorAll('button.on').forEach((b) => b.classList.remove('on'));
+      ipdWriteVerified('ts', [{ get: () => ta, text: TS_DEFAULT }]);
+    });
+    box.appendChild(add);
+    box.appendChild(reset);
+    return box;
+  }
+  function exEnsureTienSuBox() {
+    document.querySelectorAll('textarea[formcontrolname="self_anamnesis"]').forEach((ta) => {
+      if (!hlxIsVisible(ta)) return;
+      let box = ta.nextElementSibling && ta.nextElementSibling.classList.contains('hlx-ts-box') ? ta.nextElementSibling : null;
+      if (!box) ta.insertAdjacentElement('afterend', (box = tsBuildBox(ta)));
+      tsRefresh(box, ta);
+    });
+  }
+
   function exEnsurePanel(kind) {
     const ta = ipdFindDocxField(kind === 'tt' ? EXAM_LABEL_TOAN_THAN : EXAM_LABEL_CAC_BO_PHAN);
     if (!ta || ta.tagName !== 'TEXTAREA') return;
@@ -10730,6 +10841,71 @@
     opt.click();
     await baSleep(250);
     return !!selectEl.querySelector('.ng-value');
+  }
+  // ---- Bệnh án nội trú: tự điền mục VI "Chẩn đoán khi vào khoa điều trị" từ mã ICD đã nhập ở mục II "CHẨN ĐOÁN" ----
+  // Bệnh chính (VI)            <- Khi vào khoa điều trị (II), không có thì KKB, Cấp cứu (II), rồi Bệnh chính (tổn thương) (II)
+  // Bệnh kèm theo (nếu có) (VI) <- Bệnh kèm theo (II)
+  // Cách điền: gõ mã vào ô rồi chọn dòng khớp (như gõ mã + Enter) để HIS tự ra "mã kèm tên".
+  // Quy tắc an toàn: chỉ điền khi ô đích còn trống (hoặc đang giữ đúng mã script đã điền trước đó); người dùng tự nhập/sửa/xóa thì không đụng lại.
+  const BA_ICD_SYNC = [
+    { to: 'Bệnh chính', from: ['Khi vào khoa điều trị', 'KKB, Cấp cứu', 'Bệnh chính (tổn thương)'] },
+    { to: 'Bệnh kèm theo (nếu có)', from: ['Bệnh kèm theo'] },
+  ];
+  const baSyncState = new WeakMap(); // ô đích -> mã đã đồng bộ
+  const baSyncTries = new WeakMap(); // ô đích -> số lần thử cho mã hiện tại
+  let baSyncBusy = false, baSyncLast = 0;
+  function baIcdField(root, label) {
+    for (const f of root.querySelectorAll('.lc-layout-field')) {
+      const lb = f.querySelector('label');
+      if (lb && baNorm(lb.textContent) === label && f.querySelector('.icd-search-container ng-select')) return f;
+    }
+    return null;
+  }
+  function baIcdValue(field) {
+    const v = field ? field.querySelector('.icd-search-container ng-select .ng-value') : null;
+    if (!v) return '';
+    const c = baNorm(v.textContent).replace(/[×]/g, '').trim().split(/\s|-/)[0];
+    return /^[A-Za-z]\d/.test(c) ? c : '';
+  }
+  async function baIcdSyncTick() {
+    if (baSyncBusy || !hlxFeatOn('benhan')) return;
+    const now = Date.now();
+    if (now - baSyncLast < 900) return;
+    baSyncLast = now;
+    const root = blRoot();
+    if (!root) return;
+    if (document.querySelector('.ng-dropdown-panel')) return; // người dùng đang mở danh sách chọn mã
+    const ae = document.activeElement;
+    if (ae && ae !== document.body && /^(TEXTAREA|INPUT)$/.test(ae.tagName) && !(ae.getAttribute('role') === 'combobox')) return; // đang gõ chữ ở ô khác
+    for (const m of BA_ICD_SYNC) {
+      const to = baIcdField(root, m.to);
+      if (!to) continue;
+      let src = '';
+      for (const lb of m.from) { const c = baIcdValue(baIcdField(root, lb)); if (c) { src = c; break; } }
+      if (!src) continue;
+      const cur = baIcdValue(to);
+      const last = baSyncState.get(to) || '';
+      if (cur === src) { baSyncState.set(to, src); continue; }
+      if (cur && cur !== last) continue;     // người dùng đã tự nhập mã khác: giữ nguyên
+      if (!cur && last === src) continue;    // script đã điền mã này rồi, người dùng xóa đi: không điền lại
+      if (last !== src) baSyncTries.set(to, 0);
+      const tries = baSyncTries.get(to) || 0;
+      if (tries >= 2) continue;              // không tìm thấy mã trong danh mục: thôi, tránh lặp mãi
+      const sel = to.querySelector('.icd-search-container ng-select');
+      if (!sel) continue;
+      baSyncBusy = true;
+      const prev = document.activeElement;
+      try {
+        baSyncTries.set(to, tries + 1);
+        const ok = await banPickIcd(sel, src);
+        if (ok) { baSyncState.set(to, src); baSyncTries.set(to, 0); }
+      } catch (err) {
+      } finally {
+        baSyncBusy = false;
+        try { if (prev && prev !== document.body && prev.focus && prev.isConnected) prev.focus(); } catch (err) {}
+      }
+      return; // mỗi nhịp chỉ xử lý 1 ô
+    }
   }
   async function banFillIcd(root, done) {
     const codes = banSourceIcds(root);
@@ -12758,7 +12934,7 @@ async function banPdfLines(PL, page) {
     if (!hlxQuickPage()) return;
     try { if (hlxFeatOn('icdfill')) hlxIcdAutoFill(); } catch (e) {}
     if (!hlxBaseEnabled()) {
-      document.querySelectorAll('.hlx-opt-box, .hlx-ex-panel').forEach((b) => b.remove());
+      document.querySelectorAll('.hlx-opt-box, .hlx-ex-panel, .hlx-ts-box').forEach((b) => b.remove());
       return;
     }
     if (!examIsPage() && hlxFeatOn('ipdsync')) ipdSyncTick();
@@ -12767,14 +12943,16 @@ async function banPdfLines(PL, page) {
       ipdEnsureClsBox();
       exEnsurePanel('tt');
       exEnsurePanel('bp');
+      exEnsureTienSuBox();
       if (!examIsPage()) exDefaultTick();
     } else {
-      document.querySelectorAll('.hlx-opt-box, .hlx-ex-panel').forEach((b) => b.remove());
+      document.querySelectorAll('.hlx-opt-box, .hlx-ex-panel, .hlx-ts-box').forEach((b) => b.remove());
     }
     if (examIsPage() && hlxFeatOn('benhan_nt')) exBenhAnNgoaiTick();
     if (location.pathname.indexOf('/his/ipd') !== -1 && hlxFeatOn('benhan')) {
       ipdTreatmentProgTick();
       ipdBenhAnTick();
+      baIcdSyncTick();
     }
   }
 
