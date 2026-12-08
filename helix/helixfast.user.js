@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Helixfast
 // @namespace    https://his.benhvienbinhduong.org.vn/
-// @version      2.44
+// @version      2.45
 // @description  Tiện ích Helix
 // @match        https://his.benhvienbinhduong.org.vn/*
 // @run-at       document-start
@@ -84,7 +84,7 @@
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.44';
+  const HELIXFAST_VERSION = '2.45';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
@@ -15631,12 +15631,45 @@ async function banPdfLines(PL, page) {
               { label: 'Khâu vết thương nông (<10cm)', keywords: ['Khâu vết thương phần mềm dài dưới 10cm [tổn thương nông]'] }
           ] },
 
-        { label: 'GGT', color: '#6a1b9a',
-          keywords: ['GGT (Gama Glutamyl Transferase) [Máu]'] },
+        // ---- Y học cổ truyền (YHCT): thủ thuật, mỗi nút chọn 1 dịch vụ ----
+        { label: 'Điện châm', color: '#d81b60', type: 'yhct',
+          keywords: ['[08.0005.0230] Điện châm 08.0005.0230'] },
 
-        { label: 'Ure', color: '#0d47a1',
-          keywords: ['Urê máu [Máu]'] },
+        { label: 'XBBH thoái hóa khớp', color: '#8e24aa', type: 'yhct',
+          keywords: ['[08.0429.0280] Xoa bóp bấm huyệt điều trị đau do thoái hoá khớp 08.0429.0280'] },
+
+        { label: 'XBBH đau lưng', color: '#ef6c00', type: 'yhct',
+          keywords: ['[08.0430.0280] Xoa bóp bấm huyệt điều trị đau lưng 08.0430.0280'] },
+
+        { label: 'XBBH vai gáy', color: '#00897b', type: 'yhct',
+          keywords: ['[08.0432.0280] Xoa bóp bấm huyệt điều trị hội chứng vai gáy 08.0432.0280'] },
+
+        { label: 'XBBH thắt lưng - hông', color: '#3949ab', type: 'yhct',
+          keywords: ['[08.0392.0280] Xoa bóp bấm huyệt điều trị hội chứng thắt lưng- hông 08.0392.0280'] },
+
+        { label: 'XBBH mất ngủ', color: '#5e35b1', type: 'yhct',
+          keywords: ['[08.0409.0280] Xoa bóp bấm huyệt điều trị mất ngủ 08.0409.0280'] },
+
+        { label: 'XBBH liệt nửa người (TBMMN)', color: '#2e7d32', type: 'yhct',
+          keywords: ['[08.0391.0280] Xoa bóp bấm huyệt điều trị liệt nửa người do tai biến mạch máu não 08.0391.0280'] },
     ];
+
+    // Lọc hiển thị: Tất cả / Chỉ YHHĐ (Tây y) / Chỉ YHCT. Nút không ghi type là YHHĐ.
+    const QS_FILTER_KEY = 'hlx_qs_filter_v1';
+    function getQsFilter() { try { const v = localStorage.getItem(QS_FILTER_KEY); return v === 'yhhd' || v === 'yhct' ? v : 'all'; } catch (e) { return 'all'; } }
+    function setQsFilter(v) { try { localStorage.setItem(QS_FILTER_KEY, v); } catch (e) {} }
+    function applyQsFilter(toolbar) {
+        const mode = getQsFilter();
+        toolbar.querySelectorAll('button[data-hlx-qs-type]').forEach(b => {
+            b.style.display = (mode === 'all' || b.dataset.hlxQsType === mode) ? '' : 'none';
+        });
+        toolbar.querySelectorAll('button[data-hlx-qs-filter]').forEach(b => {
+            const on = b.dataset.hlxQsFilter === mode;
+            b.style.background = on ? '#0b3b66' : '#fff';
+            b.style.color = on ? '#fff' : '#0b3b66';
+            b.style.fontWeight = on ? '700' : '600';
+        });
+    }
 
     const TOOLBAR_ID = 'cls_qs_toolbar';
     const STATUS_ID = 'cls_qs_status';
@@ -15868,12 +15901,27 @@ async function banPdfLines(PL, page) {
         return getRows().map(r => getServiceName(r) + '#' + getOrderedCount(r)).join('|');
     }
 
-    async function searchKeyword(keyword) {
+    // Các cụm gõ vào ô tìm kiếm của HIS, theo thứ tự thử: cụm đã từng tìm ra > tên đầy đủ (kèm mã đuôi) > tên không kèm mã đuôi > chỉ mã dịch vụ > tên rút gọn.
+    // (Một số dịch vụ HIS không tìm ra khi gõ cả mã ở đuôi, hoặc chỉ tìm được theo mã.)
+    const QS_MEMO_KEY = 'hlx_qs_query_v1';
+    function qsMemoGet(keyword) { try { return (JSON.parse(localStorage.getItem(QS_MEMO_KEY) || '{}') || {})[keyword] || ''; } catch (e) { return ''; } }
+    function qsMemoSet(keyword, q) { try { const o = JSON.parse(localStorage.getItem(QS_MEMO_KEY) || '{}') || {}; if (o[keyword] === q) return; o[keyword] = q; localStorage.setItem(QS_MEMO_KEY, JSON.stringify(o)); } catch (e) {} }
+    function keywordCode(keyword) { const m = /^\s*\[([^\]]+)\]/.exec(String(keyword)); return m ? m[1].trim() : ''; }
+    function searchCandidates(keyword) {
+        const full = searchTextOf(keyword);
+        const code = keywordCode(keyword);
+        const noTail = code ? full.replace(new RegExp('\\s*' + code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$'), '').trim() : full;
+        const short = noTail.split(/\s+/).slice(0, 6).join(' ');
+        const out = [];
+        [qsMemoGet(keyword), noTail, full, code, short].forEach((q) => { if (q && out.indexOf(q) === -1) out.push(q); });
+        return out;
+    }
+    async function searchKeyword(keyword, text) {
         const input = getSearchInput();
         const submitBtn = getSearchSubmitBtn();
         if (!input || !submitBtn) return false;
         const before = tableSig();
-        setNativeInputValue(input, searchTextOf(keyword));
+        setNativeInputValue(input, text || qsMemoGet(keyword) || searchTextOf(keyword));
         await sleep(40);
         submitBtn.click();
         // Đi tiếp ngay khi bảng đổi (thay cho chờ cố định ~0,6s). Kết quả y hệt lần trước thì chỉ chờ ngắn.
@@ -15891,6 +15939,8 @@ async function banPdfLines(PL, page) {
         return String(x || '')
             .normalize('NFC')
             .toLowerCase()
+            .replace(/oá/g, 'óa').replace(/oà/g, 'òa').replace(/oả/g, 'ỏa').replace(/oã/g, 'õa').replace(/oạ/g, 'ọa')
+            .replace(/uý/g, 'úy').replace(/uỳ/g, 'ùy').replace(/uỷ/g, 'ủy').replace(/uỹ/g, 'ũy').replace(/uỵ/g, 'ụy')
             .replace(/[^\p{L}\p{N}]+/gu, ' ')
             .trim();
     }
@@ -15900,6 +15950,7 @@ async function banPdfLines(PL, page) {
         const hasCode = /^\s*\[/.test(keyword);
         const kwNorm = normSvc(keyword);
         const nameOnly = normSvc(searchTextOf(keyword));
+        const codeNorm = hasCode ? normSvc(keywordCode(keyword)) : '';
         let exact = null;
         let contains = null;
         for (const row of rows) {
@@ -15908,7 +15959,7 @@ async function banPdfLines(PL, page) {
             if (hasCode) {
                 const name = normSvc(raw);
                 if (!exact && name.startsWith(kwNorm)) exact = row;
-                if (!contains && name.includes(kwNorm)) contains = row;
+                if (!contains && (name.includes(kwNorm) || (codeNorm && name.includes(codeNorm)))) contains = row;
             } else {
                 const name = normSvc(searchTextOf(raw));
                 if (!exact && (name === nameOnly || name.startsWith(nameOnly + ' '))) exact = row;
@@ -15973,16 +16024,21 @@ async function banPdfLines(PL, page) {
     }
 
     async function locateKeyword(keyword) {
-        const ok = await searchKeyword(keyword);
-        if (!ok) return null;
-        let row = await waitForMatch(keyword, 2500);
-        if (!row) {
-            // thử tìm lại 1 lần nữa phòng khi lần gửi tìm kiếm đầu bị bỏ lỡ
-            if (!(await searchKeyword(keyword))) return null;
-            row = await waitForMatch(keyword, 3500);
+        const cands = searchCandidates(keyword);
+        for (let i = 0; i < cands.length; i++) {
+            const last = i === cands.length - 1;
+            const ok = await searchKeyword(keyword, cands[i]);
+            if (!ok) return null;
+            let row = await waitForMatch(keyword, i === 0 ? 3000 : 3500); // cụm dự phòng chờ ngắn để lần đầu không bị chậm
+            if (!row && cands.length === 1) {
+                // chỉ có 1 cụm: thử tìm lại 1 lần nữa phòng khi lần gửi tìm kiếm đầu bị bỏ lỡ
+                if (!(await searchKeyword(keyword, cands[i]))) return null;
+                row = await waitForMatch(keyword, 3000);
+            }
+            if (!row && last && i > 0) row = await waitForMatch(keyword, 1800);
+            if (row) { qsMemoSet(keyword, cands[i]); return { count: getOrderedCount(row) }; }
         }
-        if (!row) return null;
-        return { count: getOrderedCount(row) };
+        return null;
     }
 
     function freshRow(keyword) {
@@ -16432,6 +16488,31 @@ async function banPdfLines(PL, page) {
             width: '100%', boxSizing: 'border-box', clear: 'both',
         });
 
+        // Hàng 3 nút lọc ở phía trên
+        const fbar = document.createElement('div');
+        Object.assign(fbar.style, { flexBasis: '100%', display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' });
+        const ftxt = document.createElement('span');
+        ftxt.textContent = 'Hiển thị:';
+        Object.assign(ftxt.style, { fontSize: '11px', fontWeight: '700', color: '#555', marginRight: '2px' });
+        fbar.appendChild(ftxt);
+        [['all', 'Tất cả'], ['yhhd', 'Chỉ YHHĐ'], ['yhct', 'Chỉ YHCT']].forEach(([k, t]) => {
+            const fb = document.createElement('button');
+            fb.type = 'button';
+            fb.textContent = t;
+            fb.title = k === 'yhhd' ? 'Chỉ hiện chỉ định / thủ thuật Y học hiện đại (Tây y)' : (k === 'yhct' ? 'Chỉ hiện thủ thuật Y học cổ truyền' : 'Hiện tất cả');
+            fb.dataset.hlxQsFilter = k;
+            fb.dataset.hlxSortBtn = '1'; // không tính vào các nút chọn nhanh (sắp xếp, đặt lại)
+            Object.assign(fb.style, { padding: '2px 10px', fontSize: '12px', border: '1px solid #0b3b66', borderRadius: '12px', cursor: 'pointer', whiteSpace: 'nowrap' });
+            fb.addEventListener('click', (e) => {
+                e.preventDefault(); e.stopPropagation();
+                setQsFilter(k);
+                document.querySelectorAll('[id^="cls_submenu_"]').forEach(m => m.remove());
+                document.querySelectorAll('.cls-qs-toolbar').forEach(applyQsFilter);
+            });
+            fbar.appendChild(fb);
+        });
+        toolbar.appendChild(fbar);
+
         const label = document.createElement('span');
         label.textContent = '⚡ Chọn nhanh:';
         Object.assign(label.style, {
@@ -16441,11 +16522,10 @@ async function banPdfLines(PL, page) {
         toolbar.appendChild(label);
 
         sortByOrder(GROUPS, 'main').forEach(g => {
-            if (g.sub) {
-                toolbar.appendChild(makeSubMenuBtn(g));
-            } else {
-                toolbar.appendChild(makeGroupBtn(g.label, g.color, g.keywords));
-            }
+            const gb = g.sub ? makeSubMenuBtn(g) : makeGroupBtn(g.label, g.color, g.keywords);
+            gb.dataset.hlxQsType = g.type || 'yhhd';
+            if (!g.sub && g.keywords && g.keywords.length === 1 && g.type === 'yhct') gb.title = g.keywords[0];
+            toolbar.appendChild(gb);
         });
 
         const mainSortBtn = makeBaseBtn('↕ Sắp xếp', '#607d8b');
@@ -16480,6 +16560,7 @@ async function banPdfLines(PL, page) {
         });
         toolbar.appendChild(status);
 
+        applyQsFilter(toolbar);
         header.parentNode.insertBefore(toolbar, header.nextSibling);
     }
 
