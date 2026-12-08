@@ -73,13 +73,6 @@
       password: 'cs2',
       flag: 'bsdha_internal_unlocked',
       title: 'Chỉ dành cho Admin, vui lòng nhập mật&nbsp;khẩu!'
-    },
-    {
-      // Tiện ích Helix
-      keys: ['helix'],
-      password: 'helix2026',
-      flag: 'bsdha_helix_unlocked',
-      title: 'Trang Tiện ích Helix, vui lòng nhập mật&nbsp;khẩu!'
     }
   ];
   const GUARDED_PAGES = GUARD_GROUPS.reduce((acc, g) => acc.concat(g.keys), []);
