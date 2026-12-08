@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Helixfast
 // @namespace    https://his.benhvienbinhduong.org.vn/
-// @version      2.43
+// @version      2.44
 // @description  Tiện ích Helix
 // @match        https://his.benhvienbinhduong.org.vn/*
 // @run-at       document-start
@@ -84,7 +84,7 @@
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.43';
+  const HELIXFAST_VERSION = '2.44';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
@@ -104,7 +104,7 @@
     { id: 'exam_auto', name: 'Tự điền / tự bấm khi khám (triệu chứng, Bắt đầu khám, chọn thuốc đầu, phân trang...)', pages: ['exam', 'ipd', 'emerg', 'other'],
       desc: ['Ô Lý do khám: tự focus, điền sẵn "Tái khám" và bôi đen khi ô mở và còn trống', 'Bấm đúp dòng bệnh nhân: tự bấm Bắt đầu khám', 'Tự chọn thuốc đầu trong danh sách, tự đặt phân trang 100 dòng'] },
     { id: 'quick', name: 'Chọn nhanh Toàn thân, Các bộ phận, CLS, Hướng điều trị', pages: ['exam', 'ipd', 'emerg'],
-      desc: ['Hộp chọn nhanh Toàn thân / Các bộ phận', 'Hộp chọn nhanh CLS và Hướng điều trị', 'Nút chọn nhanh bệnh lý nền dưới ô Tiền sử bản thân (Tăng huyết áp, Đái tháo đường, Rối loạn lipid máu, ...)'] },
+      desc: ['Hộp chọn nhanh Toàn thân / Các bộ phận', 'Hộp chọn nhanh CLS và Hướng điều trị', 'Tiền sử bản thân: nút chọn nhanh bệnh lý nền (đồng bộ với gõ tay) + chế độ tự điền theo mã ICD (chỉ khi ô trống hoặc "Chưa phát hiện bệnh bất thường")'] },
     { id: 'cap', name: 'Tự viết hoa chữ đầu dòng', pages: ['exam', 'ipd', 'emerg'],
       desc: ['Tự viết hoa chữ cái đầu dòng khi gõ'] },
     { id: 'icdfill', name: 'Tự điền Chẩn đoán ra viện / ICD từ Chẩn đoán ban đầu', pages: ['exam', 'ipd', 'emerg'],
@@ -9610,8 +9610,11 @@
     place();
   }
 
-  // ---- Nút chọn nhanh "Tiền sử bản thân" (bệnh lý nền thường gặp) ngay dưới ô nhập ----
-  // Bấm nút: thêm bệnh vào ô (bỏ chữ mặc định "Chưa phát hiện bệnh bất thường"); bấm lại: bỏ bệnh đó. Chữ bác sĩ tự gõ được giữ nguyên.
+  // ---- Tiền sử bản thân: nút chọn nhanh bệnh lý nền + tự điền theo ICD ----
+  // - Ô nhập KHÔNG bị khóa: gõ tay và bấm nút đồng bộ với nhau (nhận diện cách viết khác nhau của cùng một bệnh để không sinh trùng).
+  // - Chế độ "Tự động điền theo dữ liệu ICD": ICD (có tên) trùng bệnh lý nền thì điền thẳng vào Tiền sử, CHỈ khi ô trống,
+  //   đang là "Chưa phát hiện bệnh bất thường", hoặc đang giữ đúng chữ script đã tự điền (người dùng đã sửa thì không đụng).
+  // - Chế độ "Điền thủ công nhanh": chỉ có nút bấm, không tự điền.
   const TS_DEFAULT = 'Chưa phát hiện bệnh bất thường';
   const TS_OPTIONS = [
     'Tăng huyết áp', 'Đái tháo đường', 'Rối loạn lipid máu', 'Bệnh tim thiếu máu cục bộ', 'Gout', 'COPD', 'Hen phế quản',
@@ -9619,41 +9622,167 @@
     'Suy tim', 'Rung nhĩ', 'Đột quỵ não', 'Bệnh thận mạn', 'Bệnh tuyến giáp', 'Thoái hóa khớp', 'Thoái hóa cột sống',
     'Loãng xương', 'Viêm gan B mạn', 'Mất ngủ', 'Viêm mũi dị ứng',
   ];
+  // Cách viết khác của cùng một bệnh (không dấu, chữ thường). Từ khóa ngắn (<=4 ký tự) phải đứng riêng như một từ.
+  const TS_ALIASES = {
+    'Tăng huyết áp': ['tang huyet ap', 'huyet ap cao', 'cao huyet ap', 'tha'],
+    'Đái tháo đường': ['dai thao duong', 'tieu duong', 'dtd'],
+    'Rối loạn lipid máu': ['roi loan lipid', 'roi loan mo mau', 'lipid mau', 'mo mau cao', 'tang mo mau', 'tang cholesterol'],
+    'Bệnh tim thiếu máu cục bộ': ['tim thieu mau cuc bo', 'thieu mau co tim', 'benh mach vanh', 'mach vanh', 'nhoi mau co tim', 'dau that nguc'],
+    'Gout': ['gout', 'goute', 'thong phong'],
+    'COPD': ['copd', 'phoi tac nghen'],
+    'Hen phế quản': ['hen phe quan', 'hen suyen', 'suyen'],
+    'Viêm dạ dày và tá tràng': ['viem da day', 'viem ta trang', 'da day ta trang', 'loet da day', 'loet ta trang'],
+    'GERD': ['gerd', 'trao nguoc'],
+    'Phì đại tuyến tiền liệt': ['phi dai tuyen tien liet', 'phi dai lanh tinh tuyen tien liet', 'u xo tuyen tien liet', 'tuyen tien liet', 'bph'],
+    'Giãn tĩnh mạch chi dưới': ['gian tinh mach', 'suy tinh mach'],
+    'Suy tim': ['suy tim'],
+    'Rung nhĩ': ['rung nhi'],
+    'Đột quỵ não': ['dot quy', 'tai bien mach mau nao', 'tbmmn', 'nhoi mau nao', 'xuat huyet nao'],
+    'Bệnh thận mạn': ['benh than man', 'suy than man', 'than man', 'ckd'],
+    'Bệnh tuyến giáp': ['tuyen giap', 'basedow', 'cuong giap', 'suy giap'],
+    'Thoái hóa khớp': ['thoai hoa khop'],
+    'Thoái hóa cột sống': ['thoai hoa cot song', 'thoai hoa dot song'],
+    'Loãng xương': ['loang xuong'],
+    'Viêm gan B mạn': ['viem gan b', 'viem gan sieu vi b', 'hbv'],
+    'Mất ngủ': ['mat ngu', 'roi loan giac ngu', 'that mien'],
+    'Viêm mũi dị ứng': ['viem mui di ung'],
+  };
+  // Mã ICD -> bệnh lý nền
+  const TS_ICD = [
+    ['Tăng huyết áp', /^I1[0-5]/], ['Đái tháo đường', /^E1[0-4]/], ['Rối loạn lipid máu', /^E78/], ['Bệnh tim thiếu máu cục bộ', /^I2[0-5]/],
+    ['Gout', /^M10/], ['COPD', /^J44/], ['Hen phế quản', /^J4[56]/], ['Viêm dạ dày và tá tràng', /^K29/], ['GERD', /^K21/],
+    ['Phì đại tuyến tiền liệt', /^N40/], ['Giãn tĩnh mạch chi dưới', /^I83/], ['Suy tim', /^I50/], ['Rung nhĩ', /^I48/],
+    ['Đột quỵ não', /^I6[0-4]|^I69/], ['Bệnh thận mạn', /^N18/], ['Bệnh tuyến giáp', /^E0[0-7]/], ['Thoái hóa khớp', /^M1[5-9]/],
+    ['Thoái hóa cột sống', /^M47|^M42/], ['Loãng xương', /^M8[01]/], ['Viêm gan B mạn', /^B18\.?[01]/], ['Mất ngủ', /^G47\.0|^F51\.0/],
+    ['Viêm mũi dị ứng', /^J30/],
+  ];
   const TS_CUSTOM_KEY = 'hlx_ts_custom_v1';
+  const TS_MODE_KEY = 'hlx_ts_mode_v1';
   const tsNorm = (x) => String(x || '').trim().replace(/[.\s]+$/, '').toLowerCase();
-  const tsParts = (v) => String(v || '').split(/\s*[,;\n]\s*/).map((x) => x.trim().replace(/\.+$/, '').trim()).filter(Boolean);
+  const tsKey = (x) => ' ' + String(x || '').toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  const tsIsDefault = (v) => { const n = tsNorm(v); return !n || n === tsNorm(TS_DEFAULT); };
   function tsCustom() { try { const a = JSON.parse(localStorage.getItem(TS_CUSTOM_KEY) || '[]'); return Array.isArray(a) ? a.filter((x) => typeof x === 'string' && x.trim()) : []; } catch (e) { return []; } }
   function tsSaveCustom(a) { try { localStorage.setItem(TS_CUSTOM_KEY, JSON.stringify(a)); } catch (e) {} }
-  function tsFmt(o, i) { // chữ đầu: viết hoa nếu là phần đầu câu, viết thường nếu ở giữa (trừ từ viết tắt như COPD, GERD)
-    if (/^[A-ZĐ]{2,}\b/.test(o)) return o;
-    return (i === 0 ? o.charAt(0).toUpperCase() : o.charAt(0).toLowerCase()) + o.slice(1);
+  function tsMode() { try { return localStorage.getItem(TS_MODE_KEY) === 'manual' ? 'manual' : 'auto'; } catch (e) { return 'auto'; } }
+  function tsSetMode(m) { try { localStorage.setItem(TS_MODE_KEY, m); } catch (e) {} }
+  // Tách theo dấu phẩy/chấm phẩy/xuống dòng, không tách trong ngoặc: "Đái tháo đường (type 2, 5 năm)" là 1 mục
+  function tsSplit(v) {
+    const out = [];
+    let cur = '', depth = 0;
+    String(v || '').split('').forEach((ch) => {
+      if (ch === '(') depth++;
+      else if (ch === ')') depth = Math.max(0, depth - 1);
+      if (depth === 0 && (ch === ',' || ch === ';' || ch === '\n')) { out.push(cur); cur = ''; } else cur += ch;
+    });
+    out.push(cur);
+    return out.map((x) => x.trim().replace(/\.+$/, '').trim()).filter(Boolean);
   }
-  function tsBuild(parts) { return parts.length ? parts.map((p, i) => tsFmt(p, i)).join(', ') : TS_DEFAULT; }
+  // Mục này là bệnh lý nền nào (nếu có)?
+  function tsCond(part) {
+    const k = tsKey(part);
+    const has = (al) => (al.length <= 4 ? k.indexOf(' ' + al + ' ') !== -1 : k.indexOf(al) !== -1);
+    for (const name of TS_OPTIONS) { if ((TS_ALIASES[name] || [tsKey(name).trim()]).some(has)) return name; }
+    for (const c of tsCustom()) { const ck = tsKey(c).trim(); if (ck && k.indexOf(ck) !== -1) return c; }
+    return '';
+  }
+  // Gộp trùng: nhiều mục cùng một bệnh -> giữ mục đầu tiên; mục lạ giữ nguyên
+  function tsDedupe(parts) {
+    const seen = new Set(), out = [];
+    parts.forEach((p) => {
+      const c = tsCond(p);
+      const key = c ? 'C:' + c : 'T:' + tsNorm(p);
+      if (seen.has(key)) return;
+      seen.add(key); out.push(p);
+    });
+    return out;
+  }
+  const tsCap = (o) => o.charAt(0).toUpperCase() + o.slice(1); // mỗi bệnh viết hoa chữ đầu (COPD, GERD... vốn đã viết hoa toàn bộ)
+  function tsBuild(parts) {
+    if (!parts.length) return TS_DEFAULT;
+    const t = parts.join(', ');
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  function tsWrite(ta, text) { // ghi 1 lần; chỉ ghi lại nếu HIS tự trả ô về giá trị cũ (không đè chữ người dùng đang gõ)
+    const prev = ta.value;
+    if (prev === text) return;
+    setNativeValue(ta, text);
+    setTimeout(() => { if (ta.isConnected && ta.value === prev && prev !== text) setNativeValue(ta, text); }, 250);
+  }
+  function tsToggle(ta, name, on) {
+    const parts = tsSplit(ta.value).filter((x) => tsNorm(x) !== tsNorm(TS_DEFAULT));
+    let out;
+    if (on) out = parts.some((p) => tsCond(p) === name) ? parts : parts.concat([tsCap(name)]);
+    else out = parts.filter((p) => tsCond(p) !== name);
+    tsWrite(ta, tsBuild(tsDedupe(out)));
+  }
+  function tsMatchIcd(it) {
+    const code = String(it.code || '').toUpperCase();
+    for (const [name, re] of TS_ICD) { if (re.test(code)) return name; }
+    return tsCond(it.name);
+  }
+  function tsReadIcds() { // các dòng ICD đã có mã + tên trong khối "Chẩn đoán ICD"
+    const out = [], seen = new Set();
+    document.querySelectorAll('app-icd-selector').forEach((sel) => {
+      if (!hlxIsVisible(sel)) return;
+      sel.querySelectorAll('tbody tr').forEach((tr) => {
+        const v = tr.querySelector('.ng-value');
+        const code = String(v ? v.textContent : '').replace(/×\s*$/, '').replace(/\s+/g, '').toUpperCase();
+        if (!/^[A-Z]\d/.test(code) || seen.has(code)) return;
+        const ni = tr.querySelector('input.icd-name-input');
+        const name = String(ni ? (ni.value || ni.getAttribute('title') || '') : '').replace(/\s+/g, ' ').trim();
+        if (!name) return; // chờ HIS ra tên ICD
+        seen.add(code);
+        out.push({ code: code, name: name });
+      });
+    });
+    return out;
+  }
+  function tsAutoFill(ta) {
+    const matched = [];
+    tsReadIcds().forEach((it) => { const c = tsMatchIcd(it); if (c && matched.indexOf(c) === -1) matched.push(c); });
+    matched.sort((x, y) => TS_OPTIONS.indexOf(x) - TS_OPTIONS.indexOf(y));
+    const cur = String(ta.value || '').trim();
+    const mine = ta._hlxAuto != null && cur === String(ta._hlxAuto).trim(); // đang giữ đúng chữ script đã điền
+    if (!(tsIsDefault(cur) || mine)) return; // có nội dung người dùng: không đụng
+    if (!matched.length) {
+      if (mine && cur !== TS_DEFAULT) { tsWrite(ta, TS_DEFAULT); ta._hlxAuto = TS_DEFAULT; } // ICD đã bỏ hết -> trả về mặc định
+      return;
+    }
+    const text = tsBuild(matched.map(tsCap));
+    if (text === cur) { ta._hlxAuto = text; return; }
+    tsWrite(ta, text);
+    ta._hlxAuto = text;
+  }
   function tsEnsureCss() {
     if (document.getElementById('hlx-ts-css')) return;
     const st = document.createElement('style');
     st.id = 'hlx-ts-css';
     st.textContent =
-      '.hlx-ts-box{display:flex;flex-wrap:wrap;gap:5px 6px;margin:6px 0 2px 0;clear:both;width:100%;box-sizing:border-box}' +
+      '.hlx-ts-box{display:flex;flex-wrap:wrap;gap:5px 6px;margin:6px 0 2px 0;clear:both;width:100%;box-sizing:border-box;align-items:center}' +
+      '.hlx-ts-head{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:#475569}' +
       '.hlx-ts-box button{border:1px solid #0e8fa5;background:#fff;color:#0b6b7d;border-radius:14px;padding:1px 10px;font-size:12px;line-height:20px;cursor:pointer;white-space:nowrap}' +
       '.hlx-ts-box button:hover{background:#e6f6f9}' +
       '.hlx-ts-box button.on{background:#15803d;border-color:#15803d;color:#fff;font-weight:700}' +
+      '.hlx-ts-opt{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:#334155;padding:2px 9px;border:1px solid #cbd5e1;border-radius:4px;background:#f8fafc;user-select:none}' +
+      '.hlx-ts-opt:hover{background:#f1f5f9}' +
+      '.hlx-ts-sq{width:14px;height:14px;box-sizing:border-box;border:2px solid #7c3aed;border-radius:3px;background:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;line-height:1;color:#fff;font-weight:900}' +
+      '.hlx-ts-opt.on{border-color:#7c3aed;background:#f5f3ff;color:#4c1d95;font-weight:700}' +
+      '.hlx-ts-opt.on .hlx-ts-sq{background:#7c3aed}' +
+      '.hlx-ts-opt.on .hlx-ts-sq::after{content:"\\2713"}' +
       '.hlx-ts-box button.hlx-ts-reset{border-color:#94a3b8;color:#475569}' +
       '.hlx-ts-box button.hlx-ts-add{border-style:dashed;color:#2563eb;border-color:#2563eb}';
     (document.head || document.documentElement).appendChild(st);
   }
-  function tsToggle(ta, name, on) {
-    const norm = tsNorm(name);
-    const parts = tsParts(ta.value).filter((x) => tsNorm(x) !== tsNorm(TS_DEFAULT) && tsNorm(x) !== norm);
-    if (on) parts.push(name);
-    const text = tsBuild(parts);
-    ipdWriteVerified('ts', [{ get: () => ta, text: text }]);
-  }
   function tsRefresh(box, ta) {
     if (box._hlxHold && Date.now() < box._hlxHold) return;
-    const have = tsParts(ta.value).map(tsNorm);
+    const have = new Set(tsSplit(ta.value).map(tsCond).filter(Boolean));
     box.querySelectorAll('button[data-ts]').forEach((b) => {
-      const want = have.indexOf(tsNorm(b.getAttribute('data-ts'))) !== -1;
+      const want = have.has(b.getAttribute('data-ts'));
+      if (b.classList.contains('on') !== want) b.classList.toggle('on', want);
+    });
+    const m = tsMode();
+    box.querySelectorAll('[data-mode]').forEach((b) => {
+      const want = b.getAttribute('data-mode') === m;
       if (b.classList.contains('on') !== want) b.classList.toggle('on', want);
     });
   }
@@ -9661,13 +9790,40 @@
     tsEnsureCss();
     const box = document.createElement('div');
     box.className = 'hlx-ts-box';
+    const noFocus = (b) => b.addEventListener('mousedown', (e) => e.preventDefault()); // không làm ô nhập mất focus
+    // Hàng chọn chế độ
+    const head = document.createElement('div');
+    head.className = 'hlx-ts-head';
+    head.appendChild(document.createTextNode('Tiền sử:'));
+    [['auto', 'Tự động điền theo dữ liệu ICD'], ['manual', 'Điền thủ công nhanh']].forEach(([m, label]) => {
+      const b = document.createElement('span');
+      b.className = 'hlx-ts-opt';
+      b.setAttribute('data-mode', m);
+      b.setAttribute('role', 'radio');
+      const sq = document.createElement('span');
+      sq.className = 'hlx-ts-sq';
+      b.appendChild(sq);
+      b.appendChild(document.createTextNode(label));
+      b.title = m === 'auto' ? 'ICD (có tên) trùng bệnh lý nền thì tự điền vào Tiền sử khi ô trống hoặc đang là "Chưa phát hiện bệnh bất thường"' : 'Chỉ dùng các nút bên dưới hoặc gõ tay, không tự điền theo ICD';
+      noFocus(b);
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        tsSetMode(m);
+        ta._hlxAutoAt = 0;
+        box._hlxHold = 0;
+        tsRefresh(box, ta);
+        if (m === 'auto') { tsAutoFill(ta); tsRefresh(box, ta); }
+      });
+      head.appendChild(b);
+    });
+    box.appendChild(head);
     const mk = (name, extra) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = name;
       b.setAttribute('data-ts', name);
       if (extra) b.title = extra;
-      b.addEventListener('mousedown', (e) => e.preventDefault()); // không làm ô nhập mất focus
+      noFocus(b);
       b.addEventListener('click', (e) => {
         e.preventDefault();
         box._hlxHold = Date.now() + 700;
@@ -9693,7 +9849,7 @@
     add.className = 'hlx-ts-add';
     add.textContent = '＋ Thêm';
     add.title = 'Thêm bệnh lý nền của riêng bạn vào danh sách nút';
-    add.addEventListener('mousedown', (e) => e.preventDefault());
+    noFocus(add);
     add.addEventListener('click', (e) => {
       e.preventDefault();
       const v = (window.prompt('Nhập tên bệnh lý nền cần thêm nút chọn nhanh:') || '').trim();
@@ -9706,12 +9862,13 @@
     reset.type = 'button';
     reset.className = 'hlx-ts-reset';
     reset.textContent = 'Chưa phát hiện bệnh bất thường';
-    reset.addEventListener('mousedown', (e) => e.preventDefault());
+    noFocus(reset);
     reset.addEventListener('click', (e) => {
       e.preventDefault();
       box._hlxHold = Date.now() + 700;
-      box.querySelectorAll('button.on').forEach((b) => b.classList.remove('on'));
-      ipdWriteVerified('ts', [{ get: () => ta, text: TS_DEFAULT }]);
+      box.querySelectorAll('button[data-ts].on').forEach((b) => b.classList.remove('on'));
+      tsWrite(ta, TS_DEFAULT);
+      ta._hlxAuto = TS_DEFAULT;
     });
     box.appendChild(add);
     box.appendChild(reset);
@@ -9722,6 +9879,11 @@
       if (!hlxIsVisible(ta)) return;
       let box = ta.nextElementSibling && ta.nextElementSibling.classList.contains('hlx-ts-box') ? ta.nextElementSibling : null;
       if (!box) ta.insertAdjacentElement('afterend', (box = tsBuildBox(ta)));
+      const now = Date.now();
+      if (tsMode() === 'auto' && now - (ta._hlxAutoAt || 0) > 700 && document.activeElement !== ta) { // không tự điền khi đang gõ trong chính ô này
+        ta._hlxAutoAt = now;
+        tsAutoFill(ta);
+      }
       tsRefresh(box, ta);
     });
   }
