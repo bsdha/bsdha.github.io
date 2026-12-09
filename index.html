@@ -131,6 +131,7 @@
     <div class="nav-group-title">⭐ Tiện ích đặc biệt</div>
     <a href="/helixfast" class="nav-item" data-page="helix" data-path="/helixfast"><span class="ic">🧬</span> Tiện ích Helixfast</a>
     <a href="/medinet" class="nav-item" data-page="medinet" data-path="/medinet"><span class="ic">📋</span> Medinet AutoFill</a>
+    <a href="/hcdc97" class="nav-item" data-page="hcdc97" data-path="/hcdc97"><span class="ic">📥</span> HCDC97</a>
   </nav>
   <div class="sidebar-resize-handle" id="sidebarResizeHandle" title="Kéo để chỉnh độ rộng menu"></div>
   <nav class="topbar" id="topbarNav">
@@ -165,6 +166,7 @@
     <div class="nav-group-divider"></div>
     <a href="/helixfast" class="nav-item" data-page="helix" data-path="/helixfast"><span class="ic">🧬</span> Tiện ích Helixfast</a>
     <a href="/medinet" class="nav-item" data-page="medinet" data-path="/medinet"><span class="ic">📋</span> Medinet AutoFill</a>
+    <a href="/hcdc97" class="nav-item" data-page="hcdc97" data-path="/hcdc97"><span class="ic">📥</span> HCDC97</a>
   </nav>
 
   <div class="main-content">
@@ -399,6 +401,13 @@
           <div class="ic">📋</div>
           <h2>Medinet AutoFill</h2>
           <p>Userscript điền nhanh hồ sơ KSK trên quanlyskcd.medinet.org.vn: lâm sàng, tiền sử, cận lâm sàng từ Excel/PDF/ảnh/text.</p>
+          <span class="tag">Đang hoạt động</span>
+        </a>
+
+        <a href="/hcdc97" class="hcard" data-page="hcdc97" data-path="/hcdc97" data-kw="hcdc97 báo cáo qđ 97 quyết định 97 baocaohcdc mẫu 2 phụ lục ii tự điền excel bệnh không lây nhiễm tăng huyết áp đái tháo đường userscript tampermonkey">
+          <div class="ic">📥</div>
+          <h2>HCDC97</h2>
+          <p>Userscript tự điền Mẫu 2 báo cáo QĐ 97 trên baocaohcdc.com từ file Excel khám bệnh: tăng huyết áp, đái tháo đường, COPD, hen, ung thư...</p>
           <span class="tag">Đang hoạt động</span>
         </a>
       </div>
@@ -2510,6 +2519,53 @@
     #page-medinet .hlx-cl-loading, #page-medinet .hlx-cl-error{ font-size:12.5px; color:var(--muted); padding:14px 0; }
   </style>
 
+<style>
+    #page-hcdc97 .hlx-wrap{ max-width:780px; margin:0 auto; padding:28px 16px 60px; }
+    #page-hcdc97 .hlx-hero{ background:linear-gradient(135deg,#0f766e,#14b8a6 55%,#5eead4); border-radius:18px; padding:32px 30px 30px; color:#e6fffb; box-shadow:0 10px 28px -12px rgba(15,118,110,.45); position:relative; overflow:hidden; min-height:220px; display:flex; flex-direction:column; justify-content:space-between; gap:18px; }
+    #page-hcdc97 .hlx-hero::after{ content:"📥"; position:absolute; right:-6px; bottom:-22px; font-size:120px; opacity:.13; transform:rotate(-8deg); pointer-events:none; }
+    #page-hcdc97 .hlx-hero-top{ display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; position:relative; }
+    #page-hcdc97 .hlx-hero-heading{ display:flex; align-items:center; gap:14px; }
+    #page-hcdc97 .hlx-icon{ font-size:28px; background:rgba(255,255,255,.16); width:52px; height:52px; border-radius:14px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+    #page-hcdc97 .hlx-hero h1{ margin:0; font-size:22px; font-weight:800; color:#fff; letter-spacing:.2px; }
+    #page-hcdc97 .hlx-hero .hlx-sub{ display:inline-block; margin:8px 0 0; font-size:12px; line-height:1.5; color:#d1fff7; background:rgba(0,0,0,.14); border:1px solid rgba(255,255,255,.18); border-radius:9px; padding:5px 10px; max-width:520px; }
+    #page-hcdc97 .hlx-badge{ display:inline-flex; align-items:center; gap:5px; background:rgba(255,255,255,.18); border:1px solid rgba(255,255,255,.35); color:#fff; font-size:11.5px; font-weight:700; padding:5px 12px; border-radius:999px; backdrop-filter:blur(2px); flex-shrink:0; }
+    #page-hcdc97 .hlx-hero-desc{ margin:0; font-size:14px; line-height:1.7; color:#e6fffb; max-width:600px; position:relative; }
+    #page-hcdc97 .hlx-cta-row{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; position:relative; }
+    #page-hcdc97 .hlx-btn{ display:inline-flex; align-items:center; gap:7px; font-size:14px; font-weight:700; padding:11px 18px; border-radius:11px; border:none; cursor:pointer; text-decoration:none; }
+    #page-hcdc97 .hlx-btn-primary{ background:#fff; color:#0f766e; box-shadow:0 6px 16px -6px rgba(0,0,0,.35); }
+    #page-hcdc97 .hlx-btn-primary:hover{ background:#e6fffb; }
+    #page-hcdc97 .hlx-btn-ghost{ background:rgba(255,255,255,.12); color:#fff; border:1px solid rgba(255,255,255,.4); }
+    #page-hcdc97 .hlx-btn-ghost:hover{ background:rgba(255,255,255,.22); }
+
+    #page-hcdc97 .hlx-section{ margin-top:26px; }
+    #page-hcdc97 .hlx-section h2{ font-size:15.5px; margin:0 0 12px; display:flex; align-items:center; gap:8px; }
+    #page-hcdc97 .hlx-gtitle{ margin:22px 0 4px; font-size:15px; font-weight:800; color:#0f766e; }
+    #page-hcdc97 .hlx-gtitle:first-of-type{ margin-top:6px; }
+    #page-hcdc97 .hlx-gsub{ margin:0 0 8px; font-size:12px; color:var(--muted); }
+    #page-hcdc97 .hlx-gtitle + .hlx-grid, #page-hcdc97 .hlx-gsub + .hlx-grid{ margin-top:8px; }
+    #page-hcdc97 .hlx-grid{ display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+    @media (max-width:560px){ #page-hcdc97 .hlx-grid{ grid-template-columns:1fr; } }
+    #page-hcdc97 .hlx-feat{ background:var(--surface); border:1px solid #a7e3da; border-radius:12px; padding:12px 13px; }
+    #page-hcdc97 .hlx-feat b{ display:flex; align-items:center; gap:7px; font-size:13px; color:var(--text); }
+    #page-hcdc97 .hlx-feat p{ margin:5px 0 0; font-size:12px; color:var(--muted); line-height:1.5; }
+
+    #page-hcdc97 .hlx-steps{ counter-reset:hlxstep; list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px; }
+    #page-hcdc97 .hlx-steps li{ counter-increment:hlxstep; position:relative; padding:12px 14px 12px 44px; background:var(--surface-2); border-radius:12px; font-size:13px; line-height:1.55; }
+    #page-hcdc97 .hlx-steps li::before{ content:counter(hlxstep); position:absolute; left:12px; top:12px; width:22px; height:22px; border-radius:50%; background:#0f766e; color:#fff; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+    #page-hcdc97 .hlx-steps li code{ background:#fff; border:1px solid var(--border); border-radius:6px; padding:1px 6px; font-size:11.5px; }
+    #page-hcdc97 .hlx-note{ margin-top:10px; font-size:12px; color:var(--muted); background:var(--amber-light); border:1px solid #ecd9a6; padding:9px 12px; border-radius:10px; }
+
+    #page-hcdc97 .hlx-changelog{ background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:6px 16px; }
+    #page-hcdc97 .hlx-cl-item{ padding:12px 0; border-bottom:1px dashed var(--surface-2); }
+    #page-hcdc97 .hlx-cl-item:last-child{ border-bottom:none; }
+    #page-hcdc97 .hlx-cl-top{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    #page-hcdc97 .hlx-cl-ver{ font-weight:800; font-size:13px; color:#0f766e; }
+    #page-hcdc97 .hlx-cl-date{ font-size:11.5px; color:var(--muted); }
+    #page-hcdc97 .hlx-cl-latest{ font-size:10px; font-weight:700; background:#0f766e; color:#fff; padding:1px 7px; border-radius:999px; }
+    #page-hcdc97 .hlx-cl-desc{ margin:5px 0 0; font-size:12.5px; color:var(--muted); line-height:1.55; }
+    #page-hcdc97 .hlx-cl-loading, #page-hcdc97 .hlx-cl-error{ font-size:12.5px; color:var(--muted); padding:14px 0; }
+  </style>
+
   <div class="page" id="page-medinet">
     <div class="hlx-wrap">
       <div class="hlx-hero">
@@ -2572,6 +2628,50 @@
         <div class="hlx-changelog" id="mdnChangelogBox">
           <div class="hlx-cl-loading">Đang tải nhật ký cập nhật…</div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="page" id="page-hcdc97">
+    <div class="hlx-wrap">
+      <div class="hlx-hero">
+        <div class="hlx-hero-top">
+          <div class="hlx-hero-heading">
+            <div class="hlx-icon">📥</div>
+            <div>
+              <h1>HCDC97</h1>
+              <span class="hlx-sub">⚠️ Chỉ dùng trên baocaohcdc.com — Báo cáo QĐ 97, Mẫu 2 (Phụ lục II)</span>
+            </div>
+          </div>
+          <span class="hlx-badge">🏷️ Phiên bản 1.1</span>
+        </div>
+        <p class="hlx-hero-desc">Hết cảnh đếm tay cuối tháng: nạp file Excel khám bệnh, tiện ích tự đếm lượt khám có kê thuốc theo mã ICD-10 của 9 nhóm bệnh không lây nhiễm rồi điền thẳng vào bảng Mẫu 2 trên baocaohcdc.com.</p>
+        <div class="hlx-cta-row">
+          <a href="https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/hcdc97/baocao_dien_mau2.user.js" id="hcdc97DownloadBtn" class="hlx-btn hlx-btn-primary" target="_blank" rel="noopener">⬇️ Cài đặt tiện ích</a>
+        </div>
+      </div>
+
+      <div class="hlx-section">
+        <h2>✨ Tính năng của HCDC97</h2>
+        <div class="hlx-grid">
+          <div class="hlx-feat"><b>📥 Nút "Nạp Excel &amp; điền Mẫu 2"</b><p>Tự thêm nút vào thanh thao tác của trang báo cáo; chọn file .xls/.xlsx là chạy.</p></div>
+          <div class="hlx-feat"><b>🩺 9 nhóm bệnh theo ICD-10</b><p>Tăng huyết áp, đái tháo đường, COPD, hen phế quản, ung thư, đột quỵ, tâm thần phân liệt, trầm cảm, sa sút trí tuệ.</p></div>
+          <div class="hlx-feat"><b>📅 Tự lấy tháng/năm báo cáo</b><p>Đọc tháng/năm đang chọn trên trang; nếu không thấy sẽ hỏi lại. Chỉ tính các lượt khám trong tháng đó.</p></div>
+          <div class="hlx-feat"><b>💊 Chỉ đếm lượt có kê thuốc</b><p>Lọc các lượt khám có chỉ định kê đơn/thuốc và có mã bệnh thuộc nhóm cần báo cáo.</p></div>
+          <div class="hlx-feat"><b>🔁 Gộp lượt khám trùng</b><p>Cùng một bệnh nhân, cùng bệnh, các lượt cách nhau dưới 30 ngày chỉ tính một lần.</p></div>
+          <div class="hlx-feat"><b>🧾 Bảng đối chiếu sau khi điền</b><p>Hiện số lượt, số bệnh nhân, số lượt đã gộp và số đã điền cho từng bệnh; ô điền được viền xanh, ô cần nhập tay viền cam.</p></div>
+        </div>
+      </div>
+
+      <div class="hlx-section">
+        <h2>⚙️ Cách cài đặt &amp; sử dụng</h2>
+        <ol class="hlx-steps">
+          <li><b>Cài extension Tampermonkey</b> cho trình duyệt đang dùng (Chrome, Edge, Cốc Cốc, Firefox…) nếu máy chưa có.</li>
+          <li><b>Bấm nút "Cài đặt tiện ích"</b> phía trên — Tampermonkey tự mở tab cài đặt, chỉ cần bấm <b>Install</b> (Cài đặt).</li>
+          <li><b>Mở baocaohcdc.com</b>, chọn tháng/năm báo cáo và bấm <b>Nhập báo cáo</b> để hiện bảng Mẫu 2 - Phụ lục II.</li>
+          <li><b>Bấm "📥 Nạp Excel &amp; điền Mẫu 2"</b>, chọn file Excel khám bệnh của tháng đó; kiểm tra bảng đối chiếu rồi gửi báo cáo.</li>
+        </ol>
+        <div class="hlx-note">💡 Các ô "đạt mục tiêu" và "phục hồi chức năng tốt" không tự điền (viền cam) — hãy nhập tay. Nên đối chiếu số liệu trước khi gửi báo cáo.</div>
       </div>
     </div>
   </div>
