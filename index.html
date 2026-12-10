@@ -2643,9 +2643,9 @@
               <span class="hlx-sub">⚠️ Chỉ dùng trên baocaohcdc.com — Báo cáo QĐ 97, Mẫu 2 (Phụ lục II)</span>
             </div>
           </div>
-          <span class="hlx-badge">🏷️ Phiên bản 1.1</span>
+          <span class="hlx-badge">🏷️ Phiên bản 1.2</span>
         </div>
-        <p class="hlx-hero-desc">Hết cảnh đếm tay cuối tháng: nạp file Excel khám bệnh, tiện ích tự đếm lượt khám có kê thuốc theo mã ICD-10 của 9 nhóm bệnh không lây nhiễm rồi điền thẳng vào bảng Mẫu 2 trên baocaohcdc.com.</p>
+        <p class="hlx-hero-desc">Hết cảnh đếm tay cuối tháng: nạp file Excel danh sách thăm khám ngoại trú (mẫu Helix), tiện ích tự đếm lượt khám có kê thuốc theo mã ICD-10 của 9 nhóm bệnh không lây nhiễm rồi điền thẳng vào bảng Mẫu 2 trên baocaohcdc.com.</p>
         <div class="hlx-cta-row">
           <a href="https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/js/baocao_hcdc_qd97.user.js" id="hcdc97DownloadBtn" class="hlx-btn hlx-btn-primary" target="_blank" rel="noopener">⬇️ Cài đặt tiện ích</a>
         </div>
@@ -2656,7 +2656,7 @@
         <div class="hlx-grid">
           <div class="hlx-feat"><b>📥 Nút "Nạp Excel &amp; điền Mẫu 2"</b><p>Tự thêm nút vào thanh thao tác của trang báo cáo; chọn file .xls/.xlsx là chạy.</p></div>
           <div class="hlx-feat"><b>🩺 9 nhóm bệnh theo ICD-10</b><p>Tăng huyết áp, đái tháo đường, COPD, hen phế quản, ung thư, đột quỵ, tâm thần phân liệt, trầm cảm, sa sút trí tuệ.</p></div>
-          <div class="hlx-feat"><b>📅 Tự lấy tháng/năm báo cáo</b><p>Đọc tháng/năm đang chọn trên trang; nếu không thấy sẽ hỏi lại. Chỉ tính các lượt khám trong tháng đó.</p></div>
+          <div class="hlx-feat"><b>📅 Cộng dồn 12 tháng &amp; 3 tháng</b><p>Tự lấy tháng/năm đang chọn trên trang. "12 tháng qua" và "3 tháng qua" tính từ tháng báo cáo lùi về trước, không lùi quá tháng đầu tiên có trong file.</p></div>
           <div class="hlx-feat"><b>💊 Chỉ đếm lượt có kê thuốc</b><p>Lọc các lượt khám có chỉ định kê đơn/thuốc và có mã bệnh thuộc nhóm cần báo cáo.</p></div>
           <div class="hlx-feat"><b>🔁 Gộp lượt khám trùng</b><p>Cùng một bệnh nhân, cùng bệnh, các lượt cách nhau dưới 30 ngày chỉ tính một lần.</p></div>
           <div class="hlx-feat"><b>🧾 Bảng đối chiếu sau khi điền</b><p>Hiện số lượt, số bệnh nhân, số lượt đã gộp và số đã điền cho từng bệnh; ô điền được viền xanh, ô cần nhập tay viền cam.</p></div>
@@ -2669,7 +2669,7 @@
           <li><b>Cài extension Tampermonkey</b> cho trình duyệt đang dùng (Chrome, Edge, Cốc Cốc, Firefox…) nếu máy chưa có.</li>
           <li><b>Bấm nút "Cài đặt tiện ích"</b> phía trên — Tampermonkey tự mở tab cài đặt, chỉ cần bấm <b>Install</b> (Cài đặt).</li>
           <li><b>Mở baocaohcdc.com</b>, chọn tháng/năm báo cáo và bấm <b>Nhập báo cáo</b> để hiện bảng Mẫu 2 - Phụ lục II.</li>
-          <li><b>Bấm "📥 Nạp Excel &amp; điền Mẫu 2"</b>, chọn file Excel khám bệnh của tháng đó; kiểm tra bảng đối chiếu rồi gửi báo cáo.</li>
+          <li><b>Bấm "📥 Nạp Excel &amp; điền Mẫu 2"</b>, chọn file Excel Helix (đã ghép đủ các tháng từ đầu kỳ đến tháng báo cáo); kiểm tra bảng đối chiếu rồi gửi báo cáo.</li>
         </ol>
         <div class="hlx-note">💡 Các ô "đạt mục tiêu" và "phục hồi chức năng tốt" không tự điền (viền cam) — hãy nhập tay. Nên đối chiếu số liệu trước khi gửi báo cáo.</div>
       </div>
