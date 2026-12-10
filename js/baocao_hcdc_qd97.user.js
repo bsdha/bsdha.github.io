@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Báo cáo QĐ 97 - Tự điền Mẫu 2 từ Excel
 // @namespace    baocaohcdc
-// @version      1.1
+// @version      1.2
 // @match        https://baocaohcdc.com/*
 // @grant        none
 // ==/UserScript==
@@ -21,6 +21,11 @@
     dementia:      { name: 'Sa sút trí tuệ',         icd: [['F', 0, 3], ['G', 30, 30]] },
   };
   const FILL_FIELDS = ['visit_12_months', 'visit_3_months', 'visit_period'];
+  const FIELD_VALUE = {
+    visit_12_months: (r) => r.c12,
+    visit_3_months: (r) => r.c3,
+    visit_period: (r) => r.c1,
+  };
   const SKIP_FIELDS = ['target_reached', 'rehabilitation_good'];
   const SHEETJS = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
   const LABEL = '📥 Nạp Excel & điền Mẫu 2';
@@ -75,34 +80,27 @@
     return set;
   }
 
+  // Chỉ đọc file đã ghép theo mẫu HELIX (Danh sách thăm khám ngoại trú):
+  // STT | Tên khu vực | PID | Mã BA | Họ tên | Giới tính | Ngày sinh | Địa chỉ | Số thẻ BHYT | Ưu tiên | Trạng thái | Chẩn đoán | Hướng điều trị | TT khám | Bác sĩ | Ngày tạo
   function detectLayout(rows) {
-    const isDiag = (c) => c === 'chan_doan' || c.includes('chẩn đoán');
     let h = -1;
-    for (let i = 0; i < Math.min(rows.length, 60); i++)
-      if (rows[i].some((c) => isDiag(norm(c)))) { h = i; break; }
-    if (h < 0) throw new Error('Sai dạng file: không thấy cột chẩn đoán.');
+    for (let i = 0; i < Math.min(rows.length, 60); i++) {
+      const r = rows[i].map(norm);
+      if (r.includes('chẩn đoán') && r.includes('ngày tạo') && r.includes('họ tên')) { h = i; break; }
+    }
+    if (h < 0) throw new Error('Sai dạng file: cần file theo mẫu HELIX (cột Họ tên, Chẩn đoán, Hướng điều trị, Ngày tạo).');
     const hr = rows[h].map(norm);
-    const find = (...keys) => hr.findIndex((c) => keys.some((k) => c.includes(k)));
     const L = {
       header: h,
-      name: find('họ tên', 'ten_benh_nhan'),
-      pid: hr.findIndex((c) => c === 'pid' || c.includes('mã y tế') || c === 'ma_benh_nhan'),
-      date: find('ngày tạo', 'ngày khám', 'ngayra'),
-      tx: find('hướng điều trị', 'chỉ định điều trị', 'chan_doan_kkb'),
-      dob: find('ngày sinh'),
+      name: hr.indexOf('họ tên'),
+      pid: hr.indexOf('pid'),
+      diag: hr.indexOf('chẩn đoán'),
+      tx: hr.indexOf('hướng điều trị'),
+      date: hr.indexOf('ngày tạo'),
+      dob: hr.indexOf('ngày sinh'),
     };
-    const cands = [];
-    hr.forEach((c, i) => { if (isDiag(c) && c !== 'chan_doan_kkb') cands.push(i); });
-    let best = cands[0], bestScore = -1;
-    for (const c of cands) {
-      let sc = 0;
-      for (let i = h + 1; i < Math.min(rows.length, h + 400); i++) sc += icdCodes(rows[i][c]).length;
-      if (sc > bestScore) { bestScore = sc; best = c; }
-    }
-    L.diag = best;
-    if (L.date < 0) throw new Error('File không có cột ngày khám.');
-    if (L.tx < 0) throw new Error('Không thấy cột điều trị/kê thuốc.');
-    if (L.name < 0 && L.pid < 0) throw new Error('Không thấy cột họ tên / mã bệnh nhân.');
+    if (L.tx < 0) throw new Error('Không thấy cột "Hướng điều trị".');
+    if (L.pid < 0) throw new Error('Không thấy cột "PID".');
     return L;
   }
 
@@ -120,52 +118,66 @@
     return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
   }
   const dayNo = (d) => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY);
+  const monthNo = (d) => d.getFullYear() * 12 + d.getMonth();
+  const monthLabel = (n) => (n % 12 + 1) + '/' + Math.floor(n / 12);
 
+  // Cửa sổ cộng dồn: 12 tháng = tháng báo cáo + 11 tháng trước; 3 tháng = tháng báo cáo + 2 tháng trước.
+  // Không lùi quá tháng đầu tiên có trong file (file bắt đầu từ tháng 7 thì 12 tháng của tháng 11 = T7..T11).
   function analyze(rows, L, month, year) {
     const st = { totalRows: 0, inMonth: 0, inMonthRx: 0, ncdRows: 0 };
     const keys = Object.keys(DISEASES);
-    const visits = {}, rawInMonth = {};
-    keys.forEach((k) => { visits[k] = new Map(); rawInMonth[k] = 0; });
+    const visits = {};
+    keys.forEach((k) => { visits[k] = new Map(); });
+    let first = Infinity;
 
     for (let i = L.header + 1; i < rows.length; i++) {
       const r = rows[i];
-      const name = L.name >= 0 ? String(r[L.name] || '').trim() : '';
-      const pid = L.pid >= 0 ? String(r[L.pid] || '').trim() : '';
-      if (!name || /^\d{1,3}$/.test(name)) continue;
-      if (L.pid >= 0 && !pid) continue;
-      st.totalRows++;
+      const name = String(r[L.name] || '').trim();
+      const pid = String(r[L.pid] || '').trim();
+      if (!name || /^\d{1,3}$/.test(name) || !pid) continue;
       const d = parseDate(r[L.date]);
       if (!d) continue;
+      st.totalRows++;
+      const mn = monthNo(d);
+      if (mn < first) first = mn;
       const inMonth = d.getFullYear() === year && d.getMonth() + 1 === month;
       const rx = /kê đơn|thuốc/i.test(String(r[L.tx] || ''));
       const ds = diseasesOf(r[L.diag]);
       if (inMonth) { st.inMonth++; if (rx) st.inMonthRx++; if (ds.size) st.ncdRows++; }
       if (!rx || !ds.size) continue;
-      const pkey = pid || (name + '|' + (r[L.dob] || ''));
       for (const k of ds) {
-        if (inMonth) rawInMonth[k]++;
-        if (!visits[k].has(pkey)) visits[k].set(pkey, []);
-        visits[k].get(pkey).push({ t: dayNo(d), inM: inMonth });
+        if (!visits[k].has(pid)) visits[k].set(pid, []);
+        visits[k].get(pid).push({ t: dayNo(d), m: mn });
       }
     }
 
+    const cur = year * 12 + month - 1;
+    const win = {
+      first, cur,
+      from12: Math.max(cur - 11, first),
+      from3: Math.max(cur - 2, first),
+    };
     const result = {};
     for (const k of keys) {
-      let counted = 0, patients = 0;
+      const r = { raw: 0, c12: 0, c3: 0, c1: 0, p12: 0 };
       for (const arr of visits[k].values()) {
         arr.sort((a, b) => a.t - b.t);
-        let last = null, any = false;
+        let last = null, any12 = false;
         for (const v of arr) {
+          if (v.m >= win.from12 && v.m <= cur) r.raw++;
+          // Cùng bệnh nhân, cùng bệnh, các lần lấy thuốc cách nhau < DEDUPE_DAYS ngày chỉ tính 1 lượt
           if (last === null || v.t - last >= DEDUPE_DAYS) {
             last = v.t;
-            if (v.inM) { counted++; any = true; }
+            if (v.m >= win.from12 && v.m <= cur) { r.c12++; any12 = true; }
+            if (v.m >= win.from3 && v.m <= cur) r.c3++;
+            if (v.m === cur) r.c1++;
           }
         }
-        if (any) patients++;
+        if (any12) r.p12++;
       }
-      result[k] = { raw: rawInMonth[k], counted, patients };
+      result[k] = r;
     }
-    return { st, result };
+    return { st, result, win };
   }
 
   function setValue(el, val) {
@@ -183,7 +195,7 @@
       if (!m) continue;
       const [, dk, field] = m;
       if (DISEASES[dk] && FILL_FIELDS.includes(field)) {
-        setValue(el, result[dk].counted);
+        setValue(el, FIELD_VALUE[field](result[dk]));
         el.style.outline = '2px solid #16a34a';
         filled++;
       } else if (SKIP_FIELDS.includes(field)) el.style.outline = '2px dashed #f59e0b';
@@ -258,18 +270,21 @@
       setLabel('⏳ Đang đọc file...'); await sleep(30);
       const rows = await readRows(file);
       const L = detectLayout(rows);
-      const { st, result } = analyze(rows, L, month, year);
+      const { st, result, win } = analyze(rows, L, month, year);
       if (!st.inMonth) return fail('Không có dữ liệu tháng đã chọn');
       await ensureFormOpen();
       const filled = fillForm(result);
 
       const trs = Object.entries(DISEASES).map(([k, d]) => {
         const r = result[k];
-        return `<tr><td>${d.name}</td><td class=n>${r.raw}</td><td class=n>${r.patients}</td><td class=n>${Math.max(0, r.raw - r.counted)}</td><td class=n><b>${r.counted}</b></td></tr>`;
+        return `<tr><td>${d.name}</td><td class=n>${r.raw}</td><td class=n>${r.p12}</td><td class=n><b>${r.c12}</b></td><td class=n><b>${r.c3}</b></td><td class=n><b>${r.c1}</b></td></tr>`;
       }).join('');
+      const w12 = monthLabel(win.from12) + ' - ' + monthLabel(win.cur);
+      const w3 = monthLabel(win.from3) + ' - ' + monthLabel(win.cur);
       modal(`<b style="color:#0f766e;font-size:15px">Đã điền ${filled} ô - tháng ${month}/${year}</b>
         <div style="margin:4px 0;color:#334155">Tổng dòng: ${st.totalRows} | Thuộc tháng ${month}: ${st.inMonth} | Có kê thuốc: ${st.inMonthRx} | Có mã bệnh KLN: ${st.ncdRows}</div>
-        <table><tr><th>Bệnh</th><th class=n>Lượt khám có thuốc</th><th class=n>Số bệnh nhân</th><th class=n>Gộp (&lt;${DEDUPE_DAYS} ngày)</th><th class=n>Đã điền</th></tr>${trs}</table>`, true);
+        <div style="margin:4px 0;color:#334155">Cộng dồn 12 tháng: ${w12} | 3 tháng: ${w3} | Gộp lần lấy thuốc cách nhau &lt;${DEDUPE_DAYS} ngày thành 1 lượt</div>
+        <table><tr><th>Bệnh</th><th class=n>Lần lấy thuốc (12T, chưa gộp)</th><th class=n>Số bệnh nhân (12T)</th><th class=n>Lượt 12 tháng</th><th class=n>Lượt 3 tháng</th><th class=n>Lượt trong tháng</th></tr>${trs}</table>`, true);
     } catch (e) {
       console.error(e); fail(e.message || String(e));
     } finally { busy = false; setLabel(LABEL); }
