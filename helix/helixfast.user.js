@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Helixfast
 // @namespace    https://his.benhvienbinhduong.org.vn/
-// @version      2.45
+// @version      2.46
 // @description  Tiện ích Helix
 // @match        https://his.benhvienbinhduong.org.vn/*
 // @run-at       document-start
@@ -84,7 +84,7 @@
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.45';
+  const HELIXFAST_VERSION = '2.46';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
@@ -9737,9 +9737,15 @@
     });
     return out;
   }
+  // ICD KHÔNG đưa vào Tiền sử bản thân: mã nhóm R (triệu chứng/kết quả bất thường: R94.4, R94.5...) hoặc tên có cụm "không xác định"
+  // (vd. E78.5 Tăng lipid máu, không xác định) - chẩn đoán chưa rõ nên không coi là bệnh lý nền.
+  function tsIcdExcluded(it) {
+    if (/^R/i.test(String(it.code || ''))) return true;
+    return tsKey(it.name).indexOf(' khong xac dinh ') !== -1;
+  }
   function tsAutoFill(ta) {
     const matched = [];
-    tsReadIcds().forEach((it) => { const c = tsMatchIcd(it); if (c && matched.indexOf(c) === -1) matched.push(c); });
+    tsReadIcds().forEach((it) => { if (tsIcdExcluded(it)) return; const c = tsMatchIcd(it); if (c && matched.indexOf(c) === -1) matched.push(c); });
     matched.sort((x, y) => TS_OPTIONS.indexOf(x) - TS_OPTIONS.indexOf(y));
     const cur = String(ta.value || '').trim();
     const mine = ta._hlxAuto != null && cur === String(ta._hlxAuto).trim(); // đang giữ đúng chữ script đã điền
@@ -13268,7 +13274,20 @@ async function banPdfLines(PL, page) {
         const pos = getComputedStyle(n).position;
         if (pos === 'fixed' || pos === 'sticky') {
           const r = n.getBoundingClientRect();
-          if (r.height > 0) { hlxTabOffsetCache = Math.round(r.bottom); return hlxTabOffsetCache; }
+          if (r.height > 0) {
+            // Khi cuộn, chip bệnh nhân hiện lên thanh đầu trang -> hàng nút (Lưu lại, Hoàn thành khám...) bị xuống dòng và TRÀN ra dưới khung
+            // (khung không cao thêm) => r.bottom thấp hơn thực tế, thanh tab dính đè lên hàng nút. Đo thêm đáy của các nút/khối con.
+            let b = r.bottom;
+            try {
+              n.querySelectorAll('button, .nav-search, ul.breadcrumb').forEach((k) => {
+                if (!k.getClientRects().length) return;
+                const kb = k.getBoundingClientRect().bottom;
+                if (kb > b && kb < r.bottom + 150) b = kb;
+              });
+            } catch (e2) {}
+            hlxTabOffsetCache = Math.round(b);
+            return hlxTabOffsetCache;
+          }
         }
       }
     } catch (err) {  }
@@ -13295,7 +13314,9 @@ async function banPdfLines(PL, page) {
     const sc = hlxMaxScroll();
     // Vị trí dính không bao giờ được thấp hơn vị trí tự nhiên của thanh tab (khi chưa cuộn): nếu không, cuộn xuống rồi lên lại đầu trang
     // thanh tab vẫn "dính" lệch xuống và đè lên phần đầu (tên, tuổi, sinh hiệu) của bệnh nhân.
-    const off = Math.min(hlxTabHeaderBottom(), Math.round(ref.top + sc));
+    // Đáy thanh đầu trang đo trực tiếp mỗi lần (đã tính cả hàng nút bị xuống dòng) nên không cần chặn bằng vị trí tự nhiên nữa;
+    // về đầu trang (sc <= 0) thì tự nhả dính ngay bên dưới.
+    const off = hlxTabHeaderBottom();
     if (hlxTabStuck && sc <= 0) { hlxTabUnstick(); return; }
     if (!hlxTabStuck) {
       if (sc > 0 && ref.top < off) {
@@ -13366,7 +13387,12 @@ async function banPdfLines(PL, page) {
     ul.parentNode.insertBefore(hlxTabPh, ul);
     if (!window.__hlxTabBound) {
       window.__hlxTabBound = true;
-      window.addEventListener('scroll', () => hlxSafe(hlxTabUpdate), true);
+      window.addEventListener('scroll', () => {
+        hlxSafe(hlxTabUpdate);
+        // chip bệnh nhân/hàng nút của thanh đầu trang đổi bố cục SAU sự kiện cuộn -> đo lại ở nhịp kế tiếp
+        window.requestAnimationFrame(() => hlxSafe(hlxTabUpdate));
+        window.setTimeout(() => hlxSafe(hlxTabUpdate), 150);
+      }, true);
       window.addEventListener('resize', () => hlxSafe(hlxTabUpdate));
     }
     // Đổi tab (vd. chọn bệnh nhân từ danh sách dài -> sang tab "Chi tiết thông tin ngoại trú"): trang còn giữ độ cuộn của danh sách nên phần đầu
@@ -13382,6 +13408,24 @@ async function banPdfLines(PL, page) {
         hlxScrollToTop();
         [80, 300, 700, 1300].forEach((ms) => setTimeout(() => { if (hlxMaxScroll() > 0 && hlxMaxScroll() < 90) hlxScrollToTop(); }, ms));
       }).observe(ul, { attributes: true, attributeFilter: ['class'], subtree: true });
+    } catch (err) {}
+    // Theo dõi thanh đầu trang (breadcrumbs cố định): đổi nội dung/kích thước thì đặt lại vị trí thanh tab
+    try {
+      if (window.__hlxBcObs) { try { window.__hlxBcObs.disconnect(); } catch (e0) {} window.__hlxBcObs = null; }
+      if (window.__hlxBcRo) { try { window.__hlxBcRo.disconnect(); } catch (e0) {} window.__hlxBcRo = null; }
+      const bc = document.getElementById('breadcrumbs') || document.querySelector('.breadcrumbs');
+      if (bc) {
+        let raf = 0;
+        const kick = () => { if (raf) return; raf = window.requestAnimationFrame(() => { raf = 0; hlxSafe(hlxTabUpdate); }); };
+        window.__hlxBcObs = new MutationObserver(kick);
+        window.__hlxBcObs.observe(bc, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+        if (typeof ResizeObserver === 'function') {
+          window.__hlxBcRo = new ResizeObserver(kick);
+          window.__hlxBcRo.observe(bc);
+          const ns = bc.querySelector('.nav-search'); if (ns) window.__hlxBcRo.observe(ns);
+          const bu = bc.querySelector('ul.breadcrumb'); if (bu) window.__hlxBcRo.observe(bu);
+        }
+      }
     } catch (err) {}
     hlxTabUpdate();
   }
