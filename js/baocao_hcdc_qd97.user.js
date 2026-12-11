@@ -1,9 +1,11 @@
 // ==UserScript==
 // @name         Báo cáo QĐ 97 - Tự điền Mẫu 2 từ Excel
 // @namespace    baocaohcdc
-// @version      1.2
+// @version      1.3
 // @match        https://baocaohcdc.com/*
 // @grant        none
+// @updateURL    https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/js/baocao_hcdc_qd97.meta.js
+// @downloadURL  https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/js/baocao_hcdc_qd97.user.js
 // ==/UserScript==
 (function () {
   'use strict';
@@ -29,6 +31,40 @@
   const SKIP_FIELDS = ['target_reached', 'rehabilitation_good'];
   const SHEETJS = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
   const LABEL = '📥 Nạp Excel & điền Mẫu 2';
+
+  // ---- Kích hoạt: mã máy -> mã kích hoạt 4 ký tự (admin dùng hcdc97-admin.html, cùng SALT) ----
+  const SALT = '92a899f95f0a12e7';
+  const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  function actCode(mid) {
+    const s = SALT + '|' + String(mid).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    let n = (h1 ^ h2) >>> 0, out = '';
+    for (let i = 0; i < 4; i++) { out += ALPHA[n & 31]; n >>>= 5; }
+    return out;
+  }
+  const ADMIN_CONTACT = 'Liên hệ admin để nhận mã kích hoạt.'; // sửa thành Zalo/SĐT của bạn
+  const store = {
+    get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  };
+  function machineId() {
+    let id = store.get('bc97_mid').replace(/[^A-Z0-9]/g, '');
+    if (id.length !== 8) {
+      const a = new Uint8Array(8);
+      (window.crypto || {}).getRandomValues ? window.crypto.getRandomValues(a) : a.forEach((_, i) => (a[i] = Math.random() * 256));
+      id = [...a].map((x) => ALPHA[x & 31]).join('');
+      store.set('bc97_mid', id);
+    }
+    return id.slice(0, 4) + '-' + id.slice(4);
+  }
+  const isActivated = () => store.get('bc97_act') === actCode(machineId());
+  const curLabel = () => LABEL + (isActivated() ? '' : ' 🔒');
 
   const DAY = 86400000;
   const norm = (v) => String(v == null ? '' : v).normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -220,9 +256,9 @@
       if (box.querySelector('.bc97-btn')) return;
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'btn btn-secondary bc97-btn';
-      b.textContent = LABEL;
+      b.textContent = curLabel();
       b.style.cssText = 'border-color:#0f766e;color:#0f766e;font-weight:600';
-      b.onclick = () => { if (!busy) pickFile(); };
+      b.onclick = () => { if (busy) return; if (isActivated()) pickFile(); else showActivation(); };
       box.appendChild(b);
     });
   }
@@ -250,6 +286,30 @@
   }
   const fail = (msg) => modal(`<b style="color:#b91c1c;font-size:15px">${esc(msg)}</b>`, false);
 
+  function showActivation() {
+    const mid = machineId();
+    modal(`<b style="color:#b45309;font-size:15px">🔒 Tiện ích chưa được kích hoạt</b>
+      <div style="margin:10px 0 4px">Mã máy của bạn: <b id="bc-mid" style="font-size:20px;letter-spacing:2px;user-select:all">${mid}</b>
+        <button id="bc-copy" style="margin-left:8px;cursor:pointer">Sao chép</button></div>
+      <div style="margin:4px 0;color:#334155">Gửi mã máy này cho admin để nhận mã kích hoạt (4 ký tự), rồi nhập vào ô dưới. ${esc(ADMIN_CONTACT)}</div>
+      <div style="margin:10px 0"><input id="bc-act" maxlength="6" placeholder="Mã kích hoạt" autocomplete="off" style="font:700 18px monospace;letter-spacing:3px;text-transform:uppercase;width:130px;padding:5px 8px;border:1px solid #94a3b8;border-radius:8px">
+        <button id="bc-act-ok" style="margin-left:8px;padding:6px 16px;border:0;border-radius:8px;background:#0f766e;color:#fff;cursor:pointer;font-size:14px">Kích hoạt</button>
+        <span id="bc-act-msg" style="margin-left:10px;font-weight:600"></span></div>`, true);
+    const $ = (id) => document.getElementById(id);
+    $('bc-copy').onclick = () => { try { navigator.clipboard.writeText(mid); $('bc-copy').textContent = 'Đã chép'; } catch (e) {} };
+    const submit = () => {
+      const code = $('bc-act').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (code && code === actCode(mid)) {
+        store.set('bc97_act', code); setLabel(curLabel());
+        $('bc-act-msg').style.color = '#0f766e'; $('bc-act-msg').textContent = '✔ Đã kích hoạt';
+        setTimeout(() => { const m = document.getElementById('bc97-modal'); if (m) m.remove(); }, 900);
+      } else { $('bc-act-msg').style.color = '#b91c1c'; $('bc-act-msg').textContent = 'Mã không đúng'; }
+    };
+    $('bc-act-ok').onclick = submit;
+    $('bc-act').onkeydown = (e) => { if (e.key === 'Enter') submit(); };
+    $('bc-act').focus();
+  }
+
   async function ensureFormOpen() {
     const open = () => [...document.querySelectorAll('input[id*="_qd97_mau2_"]')].some(isVisible);
     if (open()) return;
@@ -259,6 +319,7 @@
   }
 
   async function run(file) {
+    if (!isActivated()) return showActivation();
     busy = true;
     try {
       let { month, year } = pageMonthYear();
@@ -287,6 +348,6 @@
         <table><tr><th>Bệnh</th><th class=n>Lần lấy thuốc (12T, chưa gộp)</th><th class=n>Số bệnh nhân (12T)</th><th class=n>Lượt 12 tháng</th><th class=n>Lượt 3 tháng</th><th class=n>Lượt trong tháng</th></tr>${trs}</table>`, true);
     } catch (e) {
       console.error(e); fail(e.message || String(e));
-    } finally { busy = false; setLabel(LABEL); }
+    } finally { busy = false; setLabel(curLabel()); }
   }
 })();
