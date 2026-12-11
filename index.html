@@ -2643,7 +2643,7 @@
               <span class="hlx-sub">⚠️ Chỉ dùng trên baocaohcdc.com — Báo cáo QĐ 97, Mẫu 2 (Phụ lục II)</span>
             </div>
           </div>
-          <span class="hlx-badge">🏷️ Phiên bản 1.2</span>
+          <span class="hlx-badge" id="hcdc97VersionBadge">🏷️ Phiên bản 1.3</span>
         </div>
         <p class="hlx-hero-desc">Hết cảnh đếm tay cuối tháng: nạp file Excel danh sách thăm khám ngoại trú (mẫu Helix), tiện ích tự đếm lượt khám có kê thuốc theo mã ICD-10 của 9 nhóm bệnh không lây nhiễm rồi điền thẳng vào bảng Mẫu 2 trên baocaohcdc.com.</p>
         <div class="hlx-cta-row">
@@ -2671,6 +2671,7 @@
           <li><b>Mở baocaohcdc.com</b>, chọn tháng/năm báo cáo và bấm <b>Nhập báo cáo</b> để hiện bảng Mẫu 2 - Phụ lục II.</li>
           <li><b>Bấm "📥 Nạp Excel &amp; điền Mẫu 2"</b>, chọn file Excel Helix (đã ghép đủ các tháng từ đầu kỳ đến tháng báo cáo); kiểm tra bảng đối chiếu rồi gửi báo cáo.</li>
         </ol>
+        <div class="hlx-note">🔑 Tiện ích cần mã kích hoạt: lần đầu bấm nút trên baocaohcdc.com sẽ hiện mã máy, gửi cho admin để nhận mã 4 ký tự.</div>
         <div class="hlx-note">💡 Các ô "đạt mục tiêu" và "phục hồi chức năng tốt" không tự điền (viền cam) — hãy nhập tay. Nên đối chiếu số liệu trước khi gửi báo cáo.</div>
       </div>
     </div>
@@ -2805,5 +2806,9 @@
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script defer src="js/ward-vitals-sheet.js"></script>
 
+<script>
+(function(){var b=document.getElementById('hcdc97VersionBadge');if(!b)return;
+fetch('https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/js/baocao_hcdc_qd97.meta.js?v='+Date.now()).then(function(r){return r.text()}).then(function(t){var m=t.match(/@version\s+(\S+)/);if(m)b.textContent='🏷️ Phiên bản '+m[1];}).catch(function(){});})();
+</script>
 </body>
 </html>

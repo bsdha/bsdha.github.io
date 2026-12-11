@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HCDC97 - Admin cấp mã kích hoạt</title>
+<style>
+body{font:15px/1.5 system-ui,Arial,sans-serif;background:#f1f5f9;color:#0f172a;margin:0;padding:24px}
+.box{max-width:860px;margin:0 auto;background:#fff;border-radius:14px;padding:22px 26px;box-shadow:0 6px 24px -10px rgba(0,0,0,.25);border-top:5px solid #0f766e}
+h1{margin:0 0 4px;font-size:20px} .sub{color:#64748b;font-size:13px;margin-bottom:16px}
+label{font-weight:600;font-size:13px;display:block;margin:10px 0 4px}
+input{font:inherit;padding:8px 10px;border:1px solid #94a3b8;border-radius:8px;width:100%;box-sizing:border-box}
+#mid{font:700 18px monospace;letter-spacing:2px;text-transform:uppercase}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:8px 18px;background:#0f766e;color:#fff;font-weight:600}
+button.g{background:#e2e8f0;color:#0f172a} button.r{background:#fee2e2;color:#b91c1c;padding:3px 10px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px} @media(max-width:600px){.row{grid-template-columns:1fr}}
+#res{margin:16px 0;padding:14px;border-radius:10px;background:#ecfdf5;border:1px solid #a7e3da;display:none;align-items:center;gap:14px;flex-wrap:wrap}
+#code{font:800 34px monospace;letter-spacing:6px;color:#0f766e}
+#err{color:#b91c1c;font-weight:600;margin-top:8px;min-height:1em}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13.5px}
+th,td{border:1px solid #cbd5e1;padding:5px 8px;text-align:left} th{background:#f1f5f9}
+td.m{font-family:monospace;font-weight:700}
+.bar{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:22px;flex-wrap:wrap}
+</style></head><body><div class="box">
+<h1>🔑 HCDC97 - Cấp mã kích hoạt</h1>
+<div class="sub">Nhập mã máy người dùng gửi (dạng XXXX-XXXX) &rarr; nhận mã kích hoạt 4 ký tự. File này chỉ để admin dùng, không đưa lên GitHub/trang công khai. Danh sách đã cấp lưu trong trình duyệt này.</div>
+<div class="row">
+<div><label for="mid">Mã máy</label><input id="mid" placeholder="VD: K7M2-9QX4" maxlength="12" autocomplete="off"></div>
+<div><label for="note">Ghi chú (tên người dùng / khoa)</label><input id="note" placeholder="VD: BS A - Khoa Nội"></div>
+</div>
+<div style="margin-top:12px"><button id="go">Tạo mã kích hoạt</button></div>
+<div id="err"></div>
+<div id="res"><span>Mã kích hoạt:</span><span id="code"></span><button class="g" id="copy">Sao chép</button></div>
+<div class="bar"><b>Đã cấp (<span id="cnt">0</span>)</b><span><button class="g" id="csv">Xuất CSV</button> <button class="g" id="clr">Xoá hết</button></span></div>
+<table><thead><tr><th>Thời gian</th><th>Ghi chú</th><th>Mã máy</th><th>Mã kích hoạt</th><th></th></tr></thead><tbody id="tb"></tbody></table>
+</div>
+<script>
+// SALT phải GIỐNG HỆT SALT trong baocao_hcdc_qd97.user.js. Đổi SALT ở một nơi thì đổi cả hai (mã cũ sẽ mất hiệu lực).
+  const SALT = '92a899f95f0a12e7';
+  const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  function actCode(mid) {
+    const s = SALT + '|' + String(mid).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    let n = (h1 ^ h2) >>> 0, out = '';
+    for (let i = 0; i < 4; i++) { out += ALPHA[n & 31]; n >>>= 5; }
+    return out;
+  }
+
+const KEY = 'hcdc97_admin_list';
+const $ = (id) => document.getElementById(id);
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } };
+const save = (l) => { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch (e) {} };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmtMid = (m) => m.slice(0, 4) + '-' + m.slice(4);
+function render() {
+  const l = load(); $('cnt').textContent = l.length;
+  $('tb').innerHTML = l.map((x, i) => `<tr><td>${esc(x.t)}</td><td>${esc(x.note)}</td><td class="m">${esc(x.mid)}</td><td class="m">${esc(x.code)}</td><td><button class="r" data-i="${i}">Xoá</button></td></tr>`).join('');
+}
+function gen() {
+  const raw = $('mid').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  $('err').textContent = ''; $('res').style.display = 'none';
+  if (raw.length !== 8 || [...raw].some((c) => !ALPHA.includes(c))) { $('err').textContent = 'Mã máy phải gồm 8 ký tự (A-Z, 2-9, không có I, O, 0, 1).'; return; }
+  const code = actCode(raw), mid = fmtMid(raw);
+  $('code').textContent = code; $('res').style.display = 'flex';
+  const l = load().filter((x) => x.mid !== mid);
+  l.unshift({ t: new Date().toLocaleString('vi-VN'), note: $('note').value.trim(), mid, code });
+  save(l); render();
+}
+$('go').onclick = gen;
+$('mid').onkeydown = (e) => { if (e.key === 'Enter') gen(); };
+$('copy').onclick = () => { try { navigator.clipboard.writeText($('code').textContent); $('copy').textContent = 'Đã chép'; setTimeout(() => ($('copy').textContent = 'Sao chép'), 1200); } catch (e) {} };
+$('tb').onclick = (e) => { const i = e.target.dataset && e.target.dataset.i; if (i == null) return; const l = load(); l.splice(+i, 1); save(l); render(); };
+$('clr').onclick = () => { if (confirm('Xoá toàn bộ danh sách đã cấp?')) { save([]); render(); } };
+$('csv').onclick = () => {
+  const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
+  const csv = '\ufeffThời gian,Ghi chú,Mã máy,Mã kích hoạt\n' + load().map((x) => [x.t, x.note, x.mid, x.code].map(q).join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'hcdc97_ma_kich_hoat.csv'; a.click();
+};
+render();
+</script></body></html>
