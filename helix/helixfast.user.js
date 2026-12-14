@@ -11267,6 +11267,7 @@
     })).observe({ type: 'resource', buffered: false });
   } catch (e) {}
   async function banStampBytes(buf) {
+    if (!/^\/his\/medical-examination\/?$/.test(location.pathname)) return buf;
     const PL = typeof PDFLib !== 'undefined' ? PDFLib : null;
     if (!PL) throw new Error('no pdf-lib');
     const doc = await PL.PDFDocument.load(buf, { ignoreEncryption: true });
@@ -11296,7 +11297,7 @@
           if (su && !this.__hlxOwn) {
             if (/report-print\/expense-account-print/.test(su.u)) {
               let vid = ''; try { vid = String(JSON.parse(body).patient_visit_id || ''); } catch (e) {}
-              this.addEventListener('load', () => { try { const r = JSON.parse(this.responseText); if (r && typeof r.Data === 'string' && /\.pdf/i.test(r.Data) && vid) { banStampMap[keyOf(r.Data)] = vid; banToast('BANT: đã thấy lệnh in bảng kê, chờ trang tải PDF...'); } } catch (e) {} });
+              this.addEventListener('load', () => { try { const r = JSON.parse(this.responseText); if (r && typeof r.Data === 'string' && /\.pdf/i.test(r.Data) && vid && /^\/his\/medical-examination\/?$/.test(location.pathname)) { banStampMap[keyOf(r.Data)] = vid; banToast('BANT: đã thấy lệnh in bảng kê, chờ trang tải PDF...'); } } catch (e) {} });
             } else if (su.m === 'GET' && banStampMap[keyOf(su.u)]) {
               const vid = banStampMap[keyOf(su.u)];
               (async () => {
