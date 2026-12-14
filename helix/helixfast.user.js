@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Helixfast
 // @namespace    https://his.benhvienbinhduong.org.vn/
-// @version      2.47
+// @version      2.48
 // @description  Tiện ích Helix
 // @match        https://his.benhvienbinhduong.org.vn/*
 // @run-at       document-start
@@ -77,7 +77,7 @@
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.47';
+  const HELIXFAST_VERSION = '2.48';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
@@ -104,6 +104,8 @@
       desc: ['Khi chọn mã ICD có trong bảng quy tắc, tự thay tên ICD (chỉnh bảng: menu chuột phải → Đổi tên ICD mặc định)'] },
     { id: 'ipdsync', name: 'Tự đồng bộ triệu chứng ↔ Toàn thân/Bộ phận', pages: ['ipd', 'emerg'],
       desc: ['Đồng bộ triệu chứng ↔ Toàn thân / Bộ phận'] },
+    { id: 'ipdvitals', name: 'Nội trú: nút "In phiếu theo dõi chức năng sống" (in bảng theo dõi từ danh sách bệnh nhân)', pages: ['ipd'],
+      desc: ['Thêm nút ở đầu bảng danh sách bệnh nhân nội trú: lấy STT, Họ tên, Năm sinh từ danh sách, tạo phiếu theo dõi Mạch / Nhiệt độ / Huyết áp / Nhịp thở / SpO2 / Tình trạng khác để in'] },
     { id: 'benhan', name: 'Tab Bệnh án (vỏ bệnh án) tự điền + nút chọn nhanh', pages: ['ipd'],
       desc: ['Tự chọn Trực tiếp vào / Nơi giới thiệu; tự điền Vào ngày thứ, Quá trình bệnh lý, Bản thân, Gia đình, Toàn thân, các cơ quan, CLS cần làm',
         'Nút chọn nhanh Tiên lượng, Phương pháp điều trị, Tình trạng người bệnh ra viện; điền sẵn Hướng dẫn điều trị, Hướng điều trị tiếp theo',
@@ -115,7 +117,7 @@
     { id: 'ipdtreat', name: 'Xuất viện nội trú: nút chọn nhanh Phương pháp điều trị, điền sẵn "Nội khoa"', pages: ['ipd'],
       desc: ['Hàng nút bên dưới ô Phương pháp điều trị (Nội khoa, Ngoại khoa, Xạ trị, Hoá trị, Xạ trị + Nội khoa)', 'Ô đang mở và trống thì tự điền "Nội khoa"'] },
     { id: 'rx', name: 'Kê đơn: liều dùng, cách dùng tự động, sắp xếp thuốc', pages: ['exam', 'ipd', 'emerg', 'other'],
-      desc: ['Liều dùng tự động (Sáng/Trưa/Chiều/Tối) và Cách dùng tự động (Đ.Dùng)', 'Tổng S.Lg tự tính, hỗ trợ thuốc "Bỏ phần dư"', 'Ghi chú tự sinh cách dùng kèm " - Dùng trong x ngày"', 'Cột Số ngày trong bảng đơn; ngày Tái khám tự theo số ngày lớn nhất', 'Sắp xếp thứ tự thuốc'] },
+      desc: ['Liều dùng tự động (Sáng/Trưa/Chiều/Tối) và Cách dùng tự động (Đ.Dùng)', 'Tổng S.Lg tự tính, hỗ trợ thuốc "Bỏ phần dư"', 'Cột Số ngày trong bảng đơn; ngày Tái khám tự theo số ngày lớn nhất', 'Sắp xếp thứ tự thuốc'] },
     { id: 'history', name: 'Popup lịch sử khám', pages: ['exam', 'ipd', 'emerg', 'other'],
       desc: ['Popup xem lịch sử khám'] },
     { id: 'ddi', name: 'Kiểm tra tương tác thuốc', pages: ['exam', 'ipd', 'emerg', 'other'],
@@ -12558,6 +12560,124 @@ async function banPdfLines(PL, page) {
       exApply(kind);
     });
   }
+  const IPD_VITALS_BTN_ID = 'hlx-vitals-btn';
+  const IPD_VITALS_HOSPITAL = 'BỆNH VIỆN ĐA KHOA BÌNH DƯƠNG';
+
+  function ipdVitalsRead(dt) {
+    const out = [];
+    const txt = (td) => (td ? (td.textContent || '').replace(/\s+/g, ' ').trim() : '');
+    dt.querySelectorAll('tbody tr').forEach((tr) => {
+      const cell = (k) => tr.querySelector('td[pltablecolumncell="' + k + '"]');
+      const nameTd = cell('full_name');
+      if (!nameTd) return;
+      const sp = nameTd.querySelector('span');
+      const name = txt(sp || nameTd);
+      if (!name) return;
+      const dob = txt(cell('date_of_birth'));
+      const ym = dob.match(/(\d{4})\s*$/) || dob.match(/(\d{4})/);
+      const gEl = cell('gender') && cell('gender').querySelector('[title]');
+      out.push({ name, year: ym ? ym[1] : '', bed: txt(cell('bed_code')), gender: gEl ? gEl.getAttribute('title') : '', khoa: txt(cell('clinical_specialty_name')) });
+    });
+    return out;
+  }
+
+  function ipdVitalsHtml(rows, o) {
+    const esc2 = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const total = Math.max(o.minRows, rows.length);
+    let body = '';
+    for (let i = 0; i < total; i++) {
+      const r = rows[i];
+      body += '<tr><td class="c">' + (i + 1) + '</td><td class="nm">' + (r ? esc2(r.name) : '') + '</td><td class="c">' + (r ? esc2(r.year) : '') +
+        '</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>';
+    }
+    return '<!doctype html><html><head><meta charset="utf-8"><title>Phiếu theo dõi chức năng sống</title><style>' +
+      '@page{size:A4 portrait;margin:11mm 10mm}' +
+      '*{box-sizing:border-box}html,body{margin:0;padding:0}' +
+      'body{font:13px/1.35 "Segoe UI",Arial,sans-serif;color:#000;padding:0}' +
+      '.top{display:flex;justify-content:space-between;align-items:flex-start;font-size:12px;line-height:1.4}' +
+      '.top b{font-size:12.5px}' +
+      'h1{margin:6px 0 2px;text-align:center;font-size:19px;letter-spacing:.4px;color:#000}' +
+      '.sub{text-align:center;font-size:13px;margin-bottom:8px}' +
+      '.sub .dot{display:inline-block;min-width:70px;border-bottom:1px dotted #000;height:1em;vertical-align:baseline}' +
+      'table{width:100%;border-collapse:collapse;table-layout:fixed}' +
+      'thead{display:table-header-group}' +
+      'th{background:#fff;border:1px solid #000;padding:4px 2px;font-size:11.5px;font-weight:700;text-align:center;line-height:1.25}' +
+      'th small{display:block;font-weight:500;font-size:10px;color:#000}' +
+      'td{border:1px solid #000;height:10.2mm;padding:0 4px;font-size:12.5px;overflow:hidden}' +
+      'tr{page-break-inside:avoid}' +
+            'td.c{text-align:center}td.nm{font-weight:600;white-space:nowrap;text-overflow:ellipsis}' +
+      '.foot{display:flex;justify-content:space-between;margin-top:8px;font-size:12px}' +
+      '.foot span.dot{display:inline-block;min-width:110px;border-bottom:1px dotted #000;height:1em}' +
+      '@media screen{body{padding:12mm 11mm}}' +
+      '@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
+      '</style></head><body>' +
+      '<div class="top"><div><b>' + esc2(IPD_VITALS_HOSPITAL) + '</b><br>Khoa: <b>' + esc2(o.khoa || '') + '</b></div><div style="text-align:right">Tổng số bệnh nhân: <b>' + rows.length + '</b></div></div>' +
+      '<h1>PHIẾU THEO DÕI CHỨC NĂNG SỐNG</h1>' +
+      '<div class="sub">Ngày: <b>' + esc2(o.date) + '</b> &nbsp;&nbsp;&nbsp; Giờ đo: <span class="dot"></span></div>' +
+      '<table><colgroup><col style="width:6%"><col style="width:25%"><col style="width:8%"><col style="width:9%"><col style="width:9%"><col style="width:11%"><col style="width:9%"><col style="width:8%"><col style="width:15%"></colgroup>' +
+      '<thead><tr><th>STT</th><th>Họ và tên BN</th><th>Năm sinh</th><th>Mạch<small>(lần/phút)</small></th><th>Nhiệt độ<small>(°C)</small></th><th>Huyết áp<small>(mmHg)</small></th><th>Nhịp thở<small>(lần/phút)</small></th><th>SpO2<small>(%)</small></th><th>Tình trạng khác</th></tr></thead>' +
+      '<tbody>' + body + '</tbody></table>' +
+      '<div class="foot"><div>Điều dưỡng thực hiện: <span class="dot"></span></div><div>Bác sĩ xác nhận: <span class="dot"></span></div></div>' +
+      '</body></html>';
+  }
+
+  function ipdVitalsOpen(dt) {
+    const base = ipdVitalsRead(dt);
+    if (!base.length) { alert('Danh sách bệnh nhân đang trống.'); return; }
+    const cnt = {};
+    base.forEach((r) => { if (r.khoa) cnt[r.khoa] = (cnt[r.khoa] || 0) + 1; });
+    const dd = document.querySelector('ng-combobox[formcontrolname="clinical_specialty_rid"] .ng-value-label');
+    const khoa = (dd && (dd.textContent || '').replace(/\s+/g, ' ').trim()) || Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || '';
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const today = pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear();
+
+    const old = document.getElementById('hlx-vitals-ov'); if (old) old.remove();
+    const ov = document.createElement('div');
+    ov.id = 'hlx-vitals-ov';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(15,23,42,.62);display:flex;flex-direction:column;font:13px "Segoe UI",Arial,sans-serif';
+    ov.innerHTML =
+      '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 16px;background:#0b3b66;color:#fff">' +
+      '<b style="font-size:15px">🩺 In phiếu theo dõi chức năng sống</b>' +
+      '<label style="display:flex;gap:6px;align-items:center;color:#fff;font-weight:600;margin:0">Ngày <input id="hlx-v-date" value="' + today + '" style="width:100px;padding:3px 6px;border-radius:5px;border:0;color:#0f172a"></label>' +
+      '<label style="display:flex;gap:6px;align-items:center;color:#fff;font-weight:600;margin:0">Sắp xếp <select id="hlx-v-sort" style="padding:3px 6px;border-radius:5px;border:0;color:#0f172a"><option value="list">Theo danh sách</option><option value="bed">Theo giường</option><option value="name">Theo tên</option></select></label>' +
+      '<label style="display:flex;gap:6px;align-items:center;color:#fff;font-weight:600;margin:0">Số dòng tối thiểu <input id="hlx-v-min" type="number" min="1" max="60" value="20" style="width:60px;padding:3px 6px;border-radius:5px;border:0;color:#0f172a"></label>' +
+      '<span style="flex:1"></span>' +
+      '<button id="hlx-v-print" type="button" style="border:0;border-radius:6px;background:#16a34a;color:#fff;padding:7px 16px;font-weight:700;cursor:pointer">🖨 In phiếu</button>' +
+      '<button id="hlx-v-close" type="button" style="border:0;border-radius:6px;background:#e2e8f0;color:#0f172a;padding:7px 14px;font-weight:700;cursor:pointer">Đóng</button></div>' +
+      '<div style="flex:1;display:flex;justify-content:center;overflow:auto;padding:14px"><iframe id="hlx-v-frame" style="width:794px;max-width:100%;height:1123px;min-height:100%;border:0;background:#fff;box-shadow:0 8px 30px rgba(0,0,0,.45)"></iframe></div>';
+    document.body.appendChild(ov);
+    const q = (id) => ov.querySelector(id);
+    const render = () => {
+      let rows = base.slice();
+      const s = q('#hlx-v-sort').value;
+      if (s === 'bed') rows.sort((a, b) => a.bed.localeCompare(b.bed, 'vi', { numeric: true }));
+      else if (s === 'name') rows.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+      q('#hlx-v-frame').srcdoc = ipdVitalsHtml(rows, { date: q('#hlx-v-date').value.trim() || today, khoa, minRows: Math.max(1, parseInt(q('#hlx-v-min').value, 10) || 20) });
+    };
+    ['#hlx-v-date', '#hlx-v-sort', '#hlx-v-min'].forEach((id) => q(id).addEventListener('input', render));
+    q('#hlx-v-close').onclick = () => ov.remove();
+    q('#hlx-v-print').onclick = () => { try { const w = q('#hlx-v-frame').contentWindow; w.focus(); w.print(); } catch (e) {} };
+    ov.addEventListener('mousedown', (e) => { if (e.target === ov) ov.remove(); });
+    render();
+  }
+
+  function ipdVitalsTick() {
+    document.querySelectorAll('.p-datatable').forEach((dt) => {
+      if (!dt.querySelector('th[pltablecolumncell="full_name"]') || !dt.querySelector('th[pltablecolumncell="bed_code"]')) return;
+      const left = dt.querySelector('.p-datatable-header .pull-left');
+      if (!left || left.querySelector('#' + IPD_VITALS_BTN_ID)) return;
+      const b = document.createElement('button');
+      b.id = IPD_VITALS_BTN_ID;
+      b.type = 'button';
+      b.className = 'btn btn-sm btn-info';
+      b.style.cssText = 'font-weight:700';
+      b.textContent = '🩺 In phiếu theo dõi chức năng sống';
+      b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); ipdVitalsOpen(dt); });
+      left.appendChild(b);
+    });
+  }
+
   function ipdTick() {
     try { hlxPointerCss(); } catch (e) {}
     if (!hlxQuickPage()) return;
@@ -12567,6 +12687,10 @@ async function banPdfLines(PL, page) {
       return;
     }
     if (!examIsPage() && hlxFeatOn('ipdsync')) ipdSyncTick();
+    if (location.pathname.indexOf('/his/ipd') !== -1) {
+      if (hlxFeatOn('ipdvitals')) ipdVitalsTick();
+      else { const vb = document.getElementById(IPD_VITALS_BTN_ID); if (vb) vb.remove(); }
+    }
     if (hlxFeatOn('quick')) {
       ipdEnsureHuongBox();
       ipdEnsureClsBox();
