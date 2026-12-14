@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Helixfast
 // @namespace    https://his.benhvienbinhduong.org.vn/
-// @version      2.48
+// @version      2.49
 // @description  Tiện ích Helix
 // @match        https://his.benhvienbinhduong.org.vn/*
 // @run-at       document-start
@@ -77,7 +77,7 @@
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.48';
+  const HELIXFAST_VERSION = '2.49';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
@@ -595,15 +595,30 @@
       .his-rx-table .p-datatable-tbody > tr > td {
         transition: padding 0.12s ease;
       }
-      .his-rx-table .p-datatable-tbody > tr.his-rx-gap-above > td {
-        padding-bottom: 18px !important;
-        box-shadow: inset 0 -3px 0 #1a56db;
+      .his-rx-table .p-datatable-tbody > tr.his-rx-spacer > td {
+        padding: 0 !important;
+        border: 0 !important;
+        background: transparent !important;
       }
-      .his-rx-table .p-datatable-tbody > tr.his-rx-gap-below > td {
-        padding-top: 18px !important;
+      .his-rx-spacer-box {
+        box-sizing: border-box;
+        height: 0;
+        margin: 0 6px;
+        overflow: hidden;
+        border: 0 dashed #1a56db;
+        border-radius: 6px;
+        background: rgba(26, 86, 219, 0.08);
+        color: #1a56db;
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 38px;
+        text-align: center;
+        transition: height 0.12s ease, margin 0.12s ease;
       }
-      .his-rx-table .p-datatable-tbody > tr.his-rx-gap-below.his-rx-line > td {
-        box-shadow: inset 0 3px 0 #1a56db;
+      .his-rx-spacer-box.on {
+        height: 44px;
+        margin: 5px 6px;
+        border-width: 2px;
       }
       .his-rx-table .p-datatable-tbody > tr.his-rx-dragging > td {
         opacity: 0.35;
@@ -846,24 +861,54 @@
 
   function rxCleanupDrag() {
     if (!rxDrag) return;
-    rxDrag.rows.forEach((r) =>
-      r.classList.remove('his-rx-gap-above', 'his-rx-gap-below', 'his-rx-line', 'his-rx-dragging')
-    );
+    rxDrag.rows.forEach((r) => r.classList.remove('his-rx-dragging'));
+    if (rxDrag.spacer) rxDrag.spacer.remove();
+    rxDrag.tbody.style.overflowAnchor = '';
+    rxDrag.rows.forEach((r) => { r.style.transition = ''; r.style.transform = ''; });
     if (rxDrag.ghost) rxDrag.ghost.remove();
     document.body.classList.remove('his-rx-noselect');
     rxDrag = null;
   }
 
   function rxShowGap(k) {
-    const rows = rxDrag.rows;
-    rows.forEach((r) => r.classList.remove('his-rx-gap-above', 'his-rx-gap-below', 'his-rx-line'));
-    const above = rows[k - 1];
-    const below = rows[k];
-    if (above) above.classList.add('his-rx-gap-above');
-    if (below) {
-      below.classList.add('his-rx-gap-below');
-      if (!above) below.classList.add('his-rx-line');
+    const d = rxDrag;
+    const rows = d.rows;
+    let sp = d.spacer;
+    const first = !sp;
+    if (first) {
+      sp = document.createElement('tr');
+      sp.className = 'his-rx-spacer';
+      const td = document.createElement('td');
+      td.colSpan = Math.max(1, rows[0] ? rows[0].cells.length : 1);
+      const box = document.createElement('div');
+      box.className = 'his-rx-spacer-box';
+      box.textContent = '⤓ Thả vào đây';
+      td.appendChild(box);
+      sp.appendChild(td);
+      d.spacer = sp;
+      d.tbody.style.overflowAnchor = 'none';
     }
+    const before = new Map();
+    if (!first) rows.forEach((r) => before.set(r, r.getBoundingClientRect().top));
+    const below = rows[k];
+    const ref = below || rows[rows.length - 1].nextSibling;
+    if (sp.parentNode !== d.tbody || (sp.nextSibling !== ref && sp !== ref)) d.tbody.insertBefore(sp, ref);
+    if (first) {
+      requestAnimationFrame(() => {
+        const bx = sp.firstChild && sp.firstChild.firstChild;
+        if (bx) bx.classList.add('on');
+      });
+      return;
+    }
+    rows.forEach((r) => {
+      const dy = before.get(r) - r.getBoundingClientRect().top;
+      if (!dy) return;
+      r.style.transition = 'none';
+      r.style.transform = 'translateY(' + dy + 'px)';
+      r.getBoundingClientRect();
+      r.style.transition = 'transform 0.14s ease';
+      r.style.transform = '';
+    });
   }
 
   function rxInsertIndex(pageY) {
@@ -904,7 +949,7 @@
 
       row.classList.add('his-rx-dragging');
       document.body.classList.add('his-rx-noselect');
-      rxDrag = { row, tbody, rows, idx, mids, ghost, k: idx };
+      rxDrag = { row, tbody, rows, idx, mids, ghost, k: idx, spacer: null };
       rxShowGap(idx);
     },
     true
