@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Helixfast
 // @namespace    https://his.benhvienbinhduong.org.vn/
-// @version      2.49
+// @version      2.50
 // @description  Tiện ích Helix
 // @match        https://his.benhvienbinhduong.org.vn/*
 // @run-at       document-start
@@ -77,7 +77,7 @@
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.49';
+  const HELIXFAST_VERSION = '2.50';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
@@ -102,6 +102,8 @@
       desc: ['Tự điền Chẩn đoán ra viện / ICD từ Chẩn đoán ban đầu'] },
     { id: 'icdname', name: 'Đổi tên ICD mặc định (tự thay tên ICD theo bảng quy tắc)', pages: ['exam', 'ipd', 'emerg', 'other'],
       desc: ['Khi chọn mã ICD có trong bảng quy tắc, tự thay tên ICD (chỉnh bảng: menu chuột phải → Đổi tên ICD mặc định)'] },
+    { id: 'nsaidisch', name: 'Cảnh báo NSAID khi chẩn đoán thiếu máu cơ tim cục bộ (I20, I25)', pages: ['exam'],
+      desc: ['Toa có thuốc NSAID mà phần chẩn đoán có mã ICD I20.x / I25.x: hiện cảnh báo và tô đỏ dòng thuốc (chỉnh danh sách: menu chuột phải → Cảnh báo NSAID + thiếu máu cơ tim)'] },
     { id: 'ipdsync', name: 'Tự đồng bộ triệu chứng ↔ Toàn thân/Bộ phận', pages: ['ipd', 'emerg'],
       desc: ['Đồng bộ triệu chứng ↔ Toàn thân / Bộ phận'] },
     { id: 'ipdvitals', name: 'Nội trú: nút "In phiếu theo dõi chức năng sống" (in bảng theo dõi từ danh sách bệnh nhân)', pages: ['ipd'],
@@ -602,26 +604,21 @@
       }
       .his-rx-spacer-box {
         box-sizing: border-box;
-        height: 0;
-        margin: 0 6px;
+        margin: 0 4px;
         overflow: hidden;
-        border: 0 dashed #1a56db;
+        border: 2px dashed #1a56db;
         border-radius: 6px;
         background: rgba(26, 86, 219, 0.08);
         color: #1a56db;
         font-size: 12px;
         font-weight: 700;
-        line-height: 38px;
         text-align: center;
-        transition: height 0.12s ease, margin 0.12s ease;
+        display: flex;
+        align-items: center;
+        justify-content: center;
       }
-      .his-rx-spacer-box.on {
-        height: 44px;
-        margin: 5px 6px;
-        border-width: 2px;
-      }
-      .his-rx-table .p-datatable-tbody > tr.his-rx-dragging > td {
-        opacity: 0.35;
+      .his-rx-table .p-datatable-tbody > tr.his-rx-dragging {
+        display: none !important;
       }
       .his-rx-table .p-datatable-tbody > tr.his-rx-flash > td {
         background-color: #e6f4ea !important;
@@ -882,6 +879,7 @@
       td.colSpan = Math.max(1, rows[0] ? rows[0].cells.length : 1);
       const box = document.createElement('div');
       box.className = 'his-rx-spacer-box';
+      box.style.height = Math.max(30, d.rowH) + 'px';
       box.textContent = '⤓ Thả vào đây';
       td.appendChild(box);
       sp.appendChild(td);
@@ -893,14 +891,9 @@
     const below = rows[k];
     const ref = below || rows[rows.length - 1].nextSibling;
     if (sp.parentNode !== d.tbody || (sp.nextSibling !== ref && sp !== ref)) d.tbody.insertBefore(sp, ref);
-    if (first) {
-      requestAnimationFrame(() => {
-        const bx = sp.firstChild && sp.firstChild.firstChild;
-        if (bx) bx.classList.add('on');
-      });
-      return;
-    }
+    if (first) return;
     rows.forEach((r) => {
+      if (r === d.row) return;
       const dy = before.get(r) - r.getBoundingClientRect().top;
       if (!dy) return;
       r.style.transition = 'none';
@@ -911,12 +904,16 @@
     });
   }
 
-  function rxInsertIndex(pageY) {
-    const mids = rxDrag.mids;
-    for (let i = 0; i < mids.length; i++) {
-      if (mids[i] > pageY) return i;
+  function rxInsertIndex(clientY) {
+    const d = rxDrag;
+    const base = d.tbody.getBoundingClientRect().top - d.tbody.offsetTop;
+    let k = 0;
+    for (let j = 0; j < d.rows.length; j++) {
+      if (j === d.idx) continue;
+      const r = d.rows[j];
+      if (base + r.offsetTop + r.offsetHeight / 2 < clientY) k = j + 1;
     }
-    return mids.length;
+    return k;
   }
 
   hlxDocListen(
@@ -934,10 +931,7 @@
       const rows = getRxRows(tbody);
       const idx = rows.indexOf(row);
       if (idx === -1) return;
-      const mids = rows.map((r) => {
-        const b = r.getBoundingClientRect();
-        return b.top + window.scrollY + b.height / 2;
-      });
+      const rowH = row.getBoundingClientRect().height;
 
       const ghost = document.createElement('div');
       ghost.className = 'his-rx-ghost';
@@ -949,7 +943,7 @@
 
       row.classList.add('his-rx-dragging');
       document.body.classList.add('his-rx-noselect');
-      rxDrag = { row, tbody, rows, idx, mids, ghost, k: idx, spacer: null };
+      rxDrag = { row, tbody, rows, idx, rowH, ghost, k: idx, spacer: null };
       rxShowGap(idx);
     },
     true
@@ -963,7 +957,7 @@
       rxDrag.ghost.style.top = e.clientY + 8 + 'px';
       if (e.clientY < 60) window.scrollBy(0, -15);
       else if (e.clientY > window.innerHeight - 60) window.scrollBy(0, 15);
-      const k = rxInsertIndex(e.clientY + window.scrollY);
+      const k = rxInsertIndex(e.clientY);
       if (k !== rxDrag.k) {
         rxDrag.k = k;
         rxShowGap(k);
@@ -5835,6 +5829,268 @@
     q('#hlx-st-x').addEventListener('click', hlxCloseSettingsDialog);
   }
 
+  function hlxNsaidNorm(s) {
+    return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  const HLX_NSAID_KEY = 'helixfast_nsaid_isch_v1';
+  const HLX_NSAID_DEF_DRUGS = ['diclofenac', 'ibuprofen', 'meloxicam', 'piroxicam', 'tenoxicam', 'naproxen', 'ketoprofen', 'dexketoprofen', 'indomethacin', 'indometacin', 'aceclofenac', 'mefenamic', 'ketorolac', 'lornoxicam', 'nabumetone', 'sulindac', 'etodolac', 'nimesulide', 'celecoxib', 'etoricoxib', 'parecoxib', 'valdecoxib', 'rofecoxib', 'voltaren', 'mobic', 'brufen', 'nurofen', 'apranax', 'celebrex', 'arcoxia', 'feldene', 'toradol', 'airtal', 'coxnis', 'ponstan'];
+  const HLX_NSAID_DEF_ICDS = ['I20', 'I25'];
+  const HLX_NSAID_TOPICAL = ['gel', 'cream', 'kem', 'ointment', 'patch', 'spray', 'xit', 'lotion', 'emulgel'];
+  let hlxNsaidCache = null, hlxNsaidRaw = null;
+  function hlxNsaidCfg() {
+    const raw = hlxStoreGet(HLX_NSAID_KEY) || '';
+    if (hlxNsaidCache && raw === hlxNsaidRaw) return hlxNsaidCache;
+    let c = {};
+    try { c = JSON.parse(raw || '{}') || {}; } catch (err) { c = {}; }
+    const norm = (a, d) => (Array.isArray(a) && a.length ? a : d).map((x) => hlxNsaidNorm(x)).filter(Boolean);
+    hlxNsaidCache = {
+      on: c.on !== false,
+      drugsRaw: Array.isArray(c.drugs) && c.drugs.length ? c.drugs : HLX_NSAID_DEF_DRUGS,
+      icdsRaw: Array.isArray(c.icds) && c.icds.length ? c.icds : HLX_NSAID_DEF_ICDS,
+      drugs: norm(c.drugs, HLX_NSAID_DEF_DRUGS),
+      icds: (Array.isArray(c.icds) && c.icds.length ? c.icds : HLX_NSAID_DEF_ICDS).map((x) => String(x).replace(/[\s.]/g, '').toUpperCase().replace(/X+$/, '')).filter(Boolean)
+    };
+    hlxNsaidRaw = raw;
+    return hlxNsaidCache;
+  }
+  function hlxNsaidSave(o) {
+    try { hlxStoreSet(HLX_NSAID_KEY, JSON.stringify(o)); } catch (err) {}
+    hlxNsaidCache = null;
+    hlxNsaidSig = '';
+  }
+  function hlxNsaidIsNsaid(name, cfg) {
+    const n = hlxNsaidNorm(name);
+    if (!n) return false;
+    const toks = n.split(' ');
+    if (toks.some((t) => HLX_NSAID_TOPICAL.indexOf(t) !== -1)) return false;
+    const hay = ' ' + n;
+    return cfg.drugs.some((k) => hay.indexOf(' ' + k) !== -1);
+  }
+  function hlxNsaidIcds() {
+    const out = [];
+    document.querySelectorAll('.icd-selector-custom .ng-value').forEach((e) => {
+      const t = (e.textContent || '').replace(/\s+/g, ' ').trim();
+      const m = t.match(/^[A-Za-z]\d{2}(\.\w+)?/);
+      if (m && out.indexOf(m[0].toUpperCase()) === -1) out.push(m[0].toUpperCase());
+    });
+    return out;
+  }
+  function hlxNsaidEnsureCss() {
+    if (document.getElementById('hlx-nsaid-css')) return;
+    const s = document.createElement('style');
+    s.id = 'hlx-nsaid-css';
+    s.textContent =
+      '#hlx-nsaid-bar,#hlx-nsaid-bar *,#hlx-ns-dlg,#hlx-ns-dlg *{font-family:inherit;box-sizing:border-box;opacity:1 !important}' +
+      '#hlx-nsaid-bar{position:fixed;top:122px;left:50%;transform:translateX(-50%);z-index:100061;width:620px;max-width:94vw;padding:16px 46px 14px 18px;border-radius:12px;background:#fff1f2 !important;color:#1f2937 !important;box-shadow:0 14px 34px rgba(0,0,0,.35);border:2px solid #dc2626;border-left-width:8px;font-size:14px;line-height:1.55}' +
+      '#hlx-nsaid-bar .t{font-size:16px;font-weight:700;color:#b91c1c !important;margin-bottom:4px}' +
+      '#hlx-nsaid-bar .m{color:#1f2937 !important;font-weight:400}' +
+      '#hlx-nsaid-bar .m b{color:#b91c1c !important;font-weight:700}' +
+      '#hlx-nsaid-bar .sub{font-size:13px;color:#4b5563 !important;margin-top:6px;font-weight:400}' +
+      '#hlx-nsaid-bar .x{position:absolute;top:8px;right:12px;cursor:pointer;font-size:20px;line-height:1;color:#7f1d1d !important}' +
+      '#hlx-nsaid-bar .bt{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}' +
+      '#hlx-nsaid-bar button{border-radius:8px;padding:8px 16px;font-size:14px;font-weight:700;cursor:pointer;border:1px solid transparent}' +
+      '#hlx-nsaid-bar button.del{background:#dc2626 !important;color:#fff !important}' +
+      '#hlx-nsaid-bar button.del:hover{background:#b91c1c !important}' +
+      '#hlx-nsaid-bar button.ok{background:#fff !important;color:#374151 !important;border-color:#9ca3af}' +
+      '#hlx-nsaid-bar button.ok:hover{background:#f3f4f6 !important}' +
+      'tr.hlx-nsaid-row > td{background:#fee2e2 !important}' +
+      '#hlx-ns-ov{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:1000002}' +
+      '#hlx-ns-dlg{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:1000003;width:640px;max-width:95vw;max-height:92vh;display:flex;flex-direction:column;background:#fff;color:#1f2937;border-radius:14px;box-shadow:0 24px 64px rgba(15,23,42,.45);overflow:hidden;font-size:14px}' +
+      '#hlx-ns-dlg .hd{display:flex;align-items:center;justify-content:space-between;padding:16px 22px;background:linear-gradient(90deg,#b91c1c,#dc2626);color:#fff;font-size:17px;font-weight:700}' +
+      '#hlx-ns-dlg .hd span.x{cursor:pointer;font-size:20px}' +
+      '#hlx-ns-dlg .bd{padding:16px 22px;overflow:auto}' +
+      '#hlx-ns-dlg .tip{color:#4b5563;margin-bottom:12px;line-height:1.5}' +
+      '#hlx-ns-dlg .sw{display:flex;align-items:center;gap:10px;font-weight:700;margin-bottom:14px;cursor:pointer}' +
+      '#hlx-ns-dlg .sw input{width:18px;height:18px}' +
+      '#hlx-ns-dlg .lb{font-weight:700;margin:14px 0 6px;display:flex;justify-content:space-between;align-items:baseline}' +
+      '#hlx-ns-dlg .lb small{font-weight:400;color:#6b7280}' +
+      '#hlx-ns-dlg .chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;min-height:44px;cursor:text}' +
+      '#hlx-ns-dlg .chip{display:inline-flex;align-items:center;gap:6px;background:#fee2e2;color:#991b1b;border:1px solid #fecaca;border-radius:999px;padding:2px 6px 2px 10px;font-size:13px;font-weight:600}' +
+      '#hlx-ns-dlg .chip.i{background:#e0e7ff;color:#3730a3;border-color:#c7d2fe}' +
+      '#hlx-ns-dlg .chip b{cursor:pointer;font-weight:700;opacity:.7}' +
+      '#hlx-ns-dlg .chip b:hover{opacity:1}' +
+      '#hlx-ns-dlg .chips input{flex:1;min-width:160px;border:0;outline:0;background:transparent;font-size:13.5px;padding:3px 4px}' +
+      '#hlx-ns-dlg .test{display:flex;gap:8px;margin-top:6px}' +
+      '#hlx-ns-dlg .test input{flex:1;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13.5px}' +
+      '#hlx-ns-dlg .res{margin-top:6px;min-height:20px;font-weight:600}' +
+      '#hlx-ns-dlg .ft{display:flex;gap:8px;justify-content:space-between;padding:12px 22px;border-top:1px solid #e5e7eb;background:#f9fafb}' +
+      '#hlx-ns-dlg .ft button{padding:8px 16px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;font-weight:600;font-size:13.5px;color:#374151}' +
+      '#hlx-ns-dlg .ft button.pri{background:#dc2626;border-color:#dc2626;color:#fff}';
+    document.head.appendChild(s);
+  }
+  let hlxNsaidSig = '', hlxNsaidDismissed = '';
+  function hlxNsaidClear() {
+    const b = document.getElementById('hlx-nsaid-bar');
+    if (b) b.remove();
+    document.querySelectorAll('tr.hlx-nsaid-row').forEach((r) => r.classList.remove('hlx-nsaid-row'));
+  }
+  function hlxNsaidScan(cfg) {
+    const hits = [];
+    findRxTables().forEach((t) => {
+      const tb = t.querySelector('tbody');
+      if (!tb) return;
+      getRxRows(tb).forEach((row) => {
+        const nc = rxNameCell(row);
+        const name = nc ? nc.textContent.replace(/\s+/g, ' ').trim() : '';
+        if (name && hlxNsaidIsNsaid(name, cfg)) hits.push({ name: name.replace(/\(.*$/, '').trim() || name, row });
+      });
+    });
+    const icds = hlxNsaidIcds().filter((c) => hlxNsaidIcdHit(c, cfg));
+    return { hits, icds };
+  }
+  function hlxNsaidIcdHit(code, cfg) {
+    const k = String(code).replace(/[\s.]/g, '').toUpperCase();
+    return cfg.icds.some((p) => k.indexOf(p) === 0);
+  }
+  function hlxNsaidDelete() {
+    const cfg = hlxNsaidCfg();
+    const rows = hlxNsaidScan(cfg).hits.map((h) => h.row);
+    if (!rows.length) return;
+    const tbl = rows[0].closest('table');
+    rows.forEach((row) => {
+      const c0 = row.cells[0];
+      if (!c0 || c0.querySelector('.p-checkbox-checked')) return;
+      const box = c0.querySelector('.p-checkbox-box') || c0.querySelector('input[type="checkbox"]');
+      if (box) box.click();
+    });
+    let tries = 0;
+    const find = () => {
+      const root = (tbl && tbl.closest('p-table')) || document;
+      return Array.from(root.querySelectorAll('.p-datatable-footer button')).find((b) => b.textContent.replace(/\s+/g, ' ').trim() === 'Xóa');
+    };
+    const go = () => {
+      const b = find();
+      if (b && !b.disabled) { b.click(); return; }
+      if (++tries < 15) { setTimeout(go, 120); return; }
+      try { alert('Đã tích chọn thuốc NSAID nhưng chưa bấm được nút Xóa. Vui lòng bấm nút Xóa ở cuối bảng đơn thuốc.'); } catch (err) {}
+    };
+    setTimeout(go, 150);
+  }
+  function hlxNsaidTick() {
+    try {
+      if (!examIsPage() || !hlxFeatOn('nsaidisch')) { if (hlxNsaidSig !== 'off') { hlxNsaidClear(); hlxNsaidSig = 'off'; } return; }
+      const cfg = hlxNsaidCfg();
+      if (!cfg.on) { if (hlxNsaidSig !== 'off') { hlxNsaidClear(); hlxNsaidSig = 'off'; } return; }
+      const { hits, icds } = hlxNsaidScan(cfg);
+      const active = hits.length > 0 && icds.length > 0;
+      const sig = active ? hits.map((h) => h.name).join('|') + '#' + icds.join('|') : 'none';
+      const rowsMarked = document.querySelectorAll('tr.hlx-nsaid-row').length;
+      if (sig === hlxNsaidSig && (!active || rowsMarked === hits.length)) return;
+      hlxNsaidSig = sig;
+      hlxNsaidClear();
+      if (!active) { hlxNsaidDismissed = ''; return; }
+      hlxNsaidEnsureCss();
+      hits.forEach((h) => h.row.classList.add('hlx-nsaid-row'));
+      if (hlxNsaidDismissed === sig) return;
+      const names = Array.from(new Set(hits.map((h) => h.name)));
+      const bar = document.createElement('div');
+      bar.id = 'hlx-nsaid-bar';
+      bar.innerHTML = '<div class="t">⚠ Chống chỉ định thuốc NSAID</div>' +
+        '<div class="m">Toa có <b class="n"></b> ở bệnh nhân có chẩn đoán thiếu máu cơ tim cục bộ (<b class="c"></b>).</div>' +
+        '<div class="sub">NSAID làm tăng nguy cơ biến cố tim mạch (nhồi máu cơ tim, đột quỵ) ở bệnh nhân bệnh mạch vành. Cân nhắc đổi thuốc giảm đau khác (ví dụ paracetamol).</div>' +
+        '<div class="bt"><button type="button" class="del"></button><button type="button" class="ok">Xem xét lại</button></div><span class="x" title="Đóng">✕</span>';
+      bar.querySelector('.n').textContent = names.join(', ');
+      bar.querySelector('.c').textContent = icds.join(', ');
+      bar.querySelector('.del').textContent = names.length > 1 ? 'Xóa ' + names.length + ' thuốc NSAID này' : 'Xóa thuốc này';
+      const close = () => { hlxNsaidDismissed = sig; bar.remove(); };
+      bar.querySelector('.x').addEventListener('click', close);
+      bar.querySelector('.ok').addEventListener('click', close);
+      bar.querySelector('.del').addEventListener('click', () => { bar.remove(); hlxNsaidDelete(); });
+      document.body.appendChild(bar);
+    } catch (err) {}
+  }
+  setInterval(hlxNsaidTick, 800);
+
+  function hlxOpenNsaidDialog() {
+    hlxNsaidEnsureCss();
+    const old = document.getElementById('hlx-ns-dlg');
+    if (old) return;
+    const cfg = hlxNsaidCfg();
+    let drugs = cfg.drugsRaw.slice(), icds = cfg.icdsRaw.slice();
+    const ov = document.createElement('div');
+    ov.id = 'hlx-ns-ov';
+    const dlg = document.createElement('div');
+    dlg.id = 'hlx-ns-dlg';
+    dlg.innerHTML =
+      '<div class="hd"><span>❤ Cảnh báo NSAID + thiếu máu cơ tim</span><span class="x">✕</span></div>' +
+      '<div class="bd">' +
+      '<div class="tip">Khi toa có thuốc <b>NSAID</b> mà phần chẩn đoán có mã ICD thuộc danh sách bên dưới, hệ thống hiện cảnh báo, tô đỏ dòng thuốc và cho phép xóa nhanh. Chỉ cảnh báo, không chặn lưu toa. Thuốc dạng gel, kem, xịt, dán được bỏ qua.</div>' +
+      '<label class="sw"><input type="checkbox" id="hlx-ns-on"> Bật cảnh báo</label>' +
+      '<div class="lb">Mã ICD cần cảnh báo <small>Gõ đầu mã rồi Enter. "I25" bao gồm cả I25.0, I25.1 … I25.9</small></div>' +
+      '<div class="chips" id="hlx-ns-icds"></div>' +
+      '<div class="lb">Thuốc NSAID <small>Tên hoạt chất hoặc biệt dược, gõ rồi Enter</small></div>' +
+      '<div class="chips" id="hlx-ns-drugs"></div>' +
+      '<div class="lb">Thử nhanh</div>' +
+      '<div class="test"><input id="hlx-ns-td" placeholder="Tên thuốc, ví dụ: Mobic 15mg"><input id="hlx-ns-ti" placeholder="Mã ICD, ví dụ: I25.9"></div>' +
+      '<div class="res" id="hlx-ns-res"></div></div>' +
+      '<div class="ft"><button type="button" id="hlx-ns-reset">Khôi phục mặc định</button><span style="display:flex;gap:8px"><button type="button" id="hlx-ns-cancel">Đóng</button><button type="button" class="pri" id="hlx-ns-save">Lưu</button></span></div>';
+    document.body.appendChild(ov);
+    document.body.appendChild(dlg);
+    hlxKeepAdd(ov, hlxNsaidEnsureCss);
+    hlxKeepAdd(dlg, hlxNsaidEnsureCss);
+    const q = (s) => dlg.querySelector(s);
+    q('#hlx-ns-on').checked = cfg.on;
+    const split = (v) => String(v || '').split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean);
+    const mk = (host, list, cls, ph) => {
+      const draw = () => {
+        host.innerHTML = '';
+        list.forEach((v, i) => {
+          const c = document.createElement('span');
+          c.className = 'chip ' + cls;
+          const t = document.createElement('span');
+          t.textContent = v;
+          const x = document.createElement('b');
+          x.textContent = '×';
+          x.addEventListener('click', (e) => { e.stopPropagation(); list.splice(i, 1); draw(); });
+          c.appendChild(t); c.appendChild(x);
+          host.appendChild(c);
+        });
+        const inp = document.createElement('input');
+        inp.placeholder = ph;
+        const add = () => { split(inp.value).forEach((v) => { if (list.map((a) => a.toLowerCase()).indexOf(v.toLowerCase()) === -1) list.push(v); }); draw(); const n = host.querySelector('input'); if (n) n.focus(); };
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); e.stopPropagation(); add(); }
+          else if (e.key === 'Backspace' && !inp.value && list.length) { list.pop(); draw(); host.querySelector('input').focus(); }
+        });
+        inp.addEventListener('blur', () => { if (inp.value.trim()) add(); });
+        host.appendChild(inp);
+      };
+      host.addEventListener('click', () => { const n = host.querySelector('input'); if (n) n.focus(); });
+      draw();
+      return draw;
+    };
+    let redraw1 = mk(q('#hlx-ns-icds'), icds, 'i', 'Thêm mã ICD…');
+    let redraw2 = mk(q('#hlx-ns-drugs'), drugs, '', 'Thêm thuốc…');
+    const live = () => ({ drugs: drugs.map(hlxNsaidNorm).filter(Boolean), icds: icds.map((x) => String(x).replace(/[\s.]/g, '').toUpperCase().replace(/X+$/, '')).filter(Boolean) });
+    const test = () => {
+      const d = q('#hlx-ns-td').value.trim(), i = q('#hlx-ns-ti').value.trim();
+      const parts = [];
+      const lv = live();
+      if (d) parts.push(hlxNsaidIsNsaid(d, lv) ? '<span style="color:#b91c1c">● "' + d.replace(/</g, '&lt;') + '" được nhận là NSAID</span>' : '<span style="color:#6b7280">○ "' + d.replace(/</g, '&lt;') + '" không phải NSAID theo danh sách</span>');
+      if (i) parts.push(hlxNsaidIcdHit(i, lv) ? '<span style="color:#b91c1c">● Mã ' + i.replace(/</g, '&lt;') + ' thuộc nhóm cần cảnh báo</span>' : '<span style="color:#6b7280">○ Mã ' + i.replace(/</g, '&lt;') + ' không thuộc nhóm cảnh báo</span>');
+      q('#hlx-ns-res').innerHTML = parts.join('<br>');
+    };
+    q('#hlx-ns-td').addEventListener('input', test);
+    q('#hlx-ns-ti').addEventListener('input', test);
+    const onKey = (e) => { if (e.isTrusted && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
+    const done = () => { hlxKeepDrop(ov); hlxKeepDrop(dlg); ov.remove(); dlg.remove(); document.removeEventListener('keydown', onKey, true); };
+    document.addEventListener('keydown', onKey, true);
+    q('.hd .x').addEventListener('click', done);
+    q('#hlx-ns-cancel').addEventListener('click', done);
+    q('#hlx-ns-reset').addEventListener('click', () => {
+      drugs.splice(0, drugs.length, ...HLX_NSAID_DEF_DRUGS);
+      icds.splice(0, icds.length, ...HLX_NSAID_DEF_ICDS);
+      redraw1(); redraw2(); test();
+    });
+    q('#hlx-ns-save').addEventListener('click', () => {
+      hlxNsaidSave({ on: q('#hlx-ns-on').checked, drugs: drugs.slice(), icds: icds.slice() });
+      hlxNsaidDismissed = '';
+      done();
+    });
+    ov.addEventListener('mousedown', done);
+  }
+
   function hlxShowCtxMenu(x, y) {
     hlxRouteEnsureCss();
     const old = document.getElementById('hlx-ctx-menu');
@@ -5852,6 +6108,7 @@
       { ico: '📋', label: 'Liều dùng tự động', c: 'blue', fn: () => hlxOpenDoseDialog() },
       { ico: '💊', label: 'Cách dùng', c: 'green', fn: () => hlxOpenRouteDialog() },
       { ico: '🏷', label: 'Đổi tên ICD mặc định', c: 'amber', fn: () => hlxOpenIcdDialog() },
+      { ico: '❤', label: 'Cảnh báo NSAID + thiếu máu cơ tim', c: 'rose', fn: () => hlxOpenNsaidDialog() },
       examIsPage() ? { ico: '📝', label: 'DS làm bệnh án ngoại trú', c: 'teal', fn: () => banOpenPanel() } : null,
       'sep',
       { ico: '⟳', label: 'Cập nhật', c: 'violet', fn: () => openUpdateDialog(), badge: hlxUpdState.hasNew ? 'v' + hlxUpdState.remote : '' },
