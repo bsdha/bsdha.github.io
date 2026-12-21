@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Helixfast
 // @namespace    https://his.benhvienbinhduong.org.vn/
-// @version      2.50
+// @version      2.51
 // @description  Tiện ích Helix
 // @match        https://his.benhvienbinhduong.org.vn/*
 // @run-at       document-start
@@ -77,7 +77,7 @@
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.50';
+  const HELIXFAST_VERSION = '2.51';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
@@ -15422,11 +15422,8 @@ async function banPdfLines(PL, page) {
         { label: 'CTM', color: '#c62828',
           keywords: ['Tổng phân tích tế bào máu ngoại vi'] },
 
-        { label: 'Điện giải + Ca ion hóa', color: '#0097a7',
-          keywords: [
-              'Điện giải đồ (Na, K, Cl) [Máu]',
-              'Calci ion hoá [Máu]'
-          ] },
+        { label: 'Điện giải đồ', color: '#0097a7',
+          keywords: ['Điện giải đồ (Na, K, Cl) [Máu]'] },
 
         { label: 'Acid Uric', color: '#00695c',
           keywords: ['Định lượng Acid Uric [Máu]'] },
