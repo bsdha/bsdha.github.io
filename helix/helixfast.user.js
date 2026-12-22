@@ -17722,11 +17722,8 @@ async function banPdfLines(PL, page) {
       const box = cls('div'); box.style.cssText = 'margin:14px 0;padding:12px 16px;border:1px solid #fcd34d;background:#fffbeb;border-radius:10px;color:#1f2937;font-size:13px;line-height:1.6';
       const line = (t, bold) => { const e = cls('div', '', t); if (bold) e.style.cssText = 'font-weight:700;margin-top:6px'; box.appendChild(e); };
       line('GHI CHÚ: VÌ SAO SỐ LIỆU CÓ THỂ KHÁC NHAU', true);
-      line('• Số bệnh nhân khám thực (mỗi người đếm 1 lần trong ngày): ' + people);
-      line('• Số lượt khám theo phòng (số trong bảng, khám 2 phòng tính 2 lượt): ' + T.tong);
-      line('• Chênh lệch do cộng dồn: ' + extra + ' lượt, từ ' + nMulti + ' bệnh nhân khám từ 2 phòng trở lên.');
-      line('• Số mã lượt khám khác nhau: ' + visits + ' · Số dòng danh sách HIS trả về: ' + raw + ' · Dòng trùng cùng phòng đã bỏ: ' + dupN + ' · Dòng ở phòng ngoài báo cáo đã bỏ: ' + skipN + '.');
-      if (mode !== 'ngay') line('• Khi xem nhiều ngày: một người đến khám 2 ngày được tính 2 lần.');
+      line('• ' + people + (mode === 'ngay' ? ' bệnh nhân' : ' lượt người (tính theo từng ngày)') + ' đến khám, tạo thành ' + T.tong + ' lượt khám tại các phòng' + (nMulti ? ' (' + nMulti + ' người khám từ 2 phòng trở lên)' : '') + '.');
+      if (skipN) line('• Có ' + skipN + ' lượt ở phòng không thuộc bảng báo cáo nên không được tính.');
       line('Khi đối chiếu với Excel của web HIS', true);
       line('• File của HIS theo bộ lọc đang chọn trên màn hình (ngày, khu vực, trạng thái, ô "Đã hoàn thành"), nên có thể ít hơn số ở đây. Script đếm cả ca chưa hoàn thành và bổ sung ca trong danh sách cấp cứu.');
       line('• Số này đọc tại thời điểm bấm xem. HIS cập nhật thêm sau đó thì hai lần xuất có thể khác nhau.');
