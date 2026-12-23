@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Helixfast
 // @namespace    https://his.benhvienbinhduong.org.vn/
-// @version      2.52
+// @version      2.53
 // @description  Tiện ích Helix
 // @match        https://his.benhvienbinhduong.org.vn/*
 // @run-at       document-start
@@ -77,7 +77,7 @@
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.52';
+  const HELIXFAST_VERSION = '2.53';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
@@ -144,7 +144,46 @@
   const ICD_INPUT_SELECTOR = '.icd-search-container input[role="combobox"]';
   const ICD_CONTAINER_SELECTOR = '.icd-search-container';
   const ICD_ENTER_FOCUS_DELAY = 80;
-  const HS_DEST = 'Bệnh viện Đa khoa Bình Dương - Cơ sở 2';
+  // ---- Cơ sở làm việc (lưu riêng trên trình duyệt từng máy)
+  const HLX_SITE_KEY = 'hlx-work-site';
+  const HLX_BV = 'Bệnh viện Đa khoa Bình Dương';
+  const HLX_SITES = [
+    { id: '', label: HLX_BV + ' (Mặc định)' },
+    { id: '1', label: HLX_BV + ' - Cơ sở 1' },
+    { id: '2', label: HLX_BV + ' - Cơ sở 2' },
+  ];
+  let HS_DEST, HS_TAIKHAM_DEFAULT_TEXT, IPD_VITALS_HOSPITAL;
+  function hlxSiteId() { try { const v = localStorage.getItem(HLX_SITE_KEY); return v === '1' || v === '2' ? v : ''; } catch (e) { return ''; } }
+  function hlxApplySite(id) {
+    HS_DEST = HLX_BV + (id ? ' - Cơ sở ' + id : '');
+    HS_TAIKHAM_DEFAULT_TEXT = 'Bệnh nhân đến khám theo lịch hẹn tái khám của bác sĩ, tại ' + (id ? 'Cơ sở ' + id + ' - ' : '') + HLX_BV;
+    IPD_VITALS_HOSPITAL = HS_DEST.toLocaleUpperCase('vi');
+  }
+  hlxApplySite(hlxSiteId());
+  function hlxOpenSiteDialog() {
+    const bg = document.createElement('div');
+    bg.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:2147483647;display:flex;align-items:center;justify-content:center';
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#fff;color:#0f172a;border-radius:12px;padding:16px;width:420px;max-width:92vw;font:14px sans-serif';
+    const h = document.createElement('div'); h.textContent = '🏥 Chọn cơ sở làm việc'; h.style.cssText = 'font-weight:700;margin-bottom:10px';
+    box.appendChild(h);
+    const cur = hlxSiteId();
+    HLX_SITES.concat({ id: null, label: 'Đóng' }).forEach((x) => {
+      const b = document.createElement('button'); b.type = 'button';
+      const on = x.id === cur;
+      b.textContent = (on ? '✓ ' : '') + x.label;
+      b.style.cssText = 'display:block;width:100%;text-align:left;margin:6px 0;padding:10px 12px;border-radius:8px;cursor:pointer;border:1px solid ' + (on ? '#2563eb;background:#eff6ff;font-weight:700' : '#cbd5e1;background:#fff');
+      b.onclick = () => {
+        if (x.id !== null) {
+          try { localStorage.setItem(HLX_SITE_KEY, x.id); } catch (e) { alert('Trình duyệt không cho lưu lựa chọn này.'); }
+          hlxApplySite(x.id);
+        }
+        bg.remove();
+      };
+      box.appendChild(b);
+    });
+    bg.appendChild(box); document.body.appendChild(bg);
+  }
 
   function setNativeValue(element, value) {
     const proto = Object.getPrototypeOf(element);
@@ -474,7 +513,6 @@
   let hsQuickVariantIndex = 0;
   let hsQuickLastText = '';
 
-  const HS_TAIKHAM_DEFAULT_TEXT = 'Bệnh nhân đến khám theo lịch hẹn tái khám của bác sĩ, tại Cơ sở 2 - Bệnh viện Đa khoa Bình Dương';
   function hsIsPlainTaiKham(text) {
     return String(text || '').trim().replace(/[.\s]+$/, '').toLowerCase() === 'tái khám';
   }
@@ -2297,7 +2335,7 @@
     return variants[variant % variants.length];
   }
 
-  const HS_DEST_VARIANTS = [
+  const hsDestVariants = () => [
     `Bệnh nhân đến khám tại ${HS_DEST}.`,
     `Bệnh nhân đến ${HS_DEST} để được thăm khám.`,
     `Bệnh nhân vào viện tại ${HS_DEST}.`,
@@ -2718,7 +2756,7 @@
         parts.push('Không ghi nhận triệu chứng kèm theo khác.');
       }
 
-      parts.push(HS_DEST_VARIANTS[variantCounter % HS_DEST_VARIANTS.length]);
+      parts.push(hsDestVariants()[variantCounter % 3]);
 
       preview.value = parts.filter((p) => p && p.trim()).join(' ');
       variantCounter++;
@@ -6103,6 +6141,7 @@
     head.innerHTML = '<span>⚡ Helixfast</span><small>v' + HELIXFAST_VERSION + '</small>';
     menu.appendChild(head);
     const items = [
+      { ico: '🏥', label: 'Chọn cơ sở làm việc', c: 'teal', fn: () => hlxOpenSiteDialog() },
       { ico: '📊', label: 'Thống kê số liệu KCB', c: 'blue', fn: () => { try { if (HLX_STATS) HLX_STATS.open(); } catch (err) {  } } },
       'sep',
       { ico: '📋', label: 'Liều dùng tự động', c: 'blue', fn: () => hlxOpenDoseDialog() },
@@ -12864,7 +12903,6 @@ async function banPdfLines(PL, page) {
     });
   }
   const IPD_VITALS_BTN_ID = 'hlx-vitals-btn';
-  const IPD_VITALS_HOSPITAL = 'BỆNH VIỆN ĐA KHOA BÌNH DƯƠNG';
 
   function ipdVitalsRead(dt) {
     const out = [];
@@ -14862,8 +14900,14 @@ async function banPdfLines(PL, page) {
 
   const HLX_DDI_CAT_KEY = 'helixfast_ddi_cat_v1';
   let ddiCatBusy = false, ddiCatMsg = '', ddiCatStat = null, ddiCatStatVer = -1, ddiCatShow = false, ddiCatQ = '';
+  let ddiCatRaw = null, ddiCatObj = null;
   function ddiCatLoad() {
-    try { const c = JSON.parse(hlxStoreGet(HLX_DDI_CAT_KEY) || 'null'); if (c && Array.isArray(c.names)) return c; } catch (err) {}
+    try {
+      const raw = hlxStoreGet(HLX_DDI_CAT_KEY);
+      if (raw && raw === ddiCatRaw) return ddiCatObj;
+      const c = JSON.parse(raw || 'null');
+      if (c && Array.isArray(c.names)) { ddiCatRaw = raw; ddiCatObj = c; return c; }
+    } catch (err) {}
     return { t: 0, names: [] };
   }
   let ddiCatMapCache = null, ddiCatMapT = -1;
@@ -15081,8 +15125,9 @@ async function banPdfLines(PL, page) {
   function ddiCatSummary() {
     const c = ddiCatLoad();
     if (!c.names.length) return 'Chưa có danh mục. Mở tab Đơn thuốc rồi bấm “Tra cứu tương tác thuốc mới” để đọc danh sách thuốc trực tiếp từ HIS.';
-    const st = ddiCatCompute(false);
     const d = new Date(c.scan || c.t);
+    const st = ddiCatStat && ddiCatStat.t === c.t ? ddiCatStat : null;
+    if (!st) return c.names.length + ' thuốc trong danh mục — bấm “Xem các cặp tương tác” để thống kê.';
     return st.total + ' thuốc · ' + (st.total - st.unresolved.length) + ' đã nhận diện · ' + st.unresolved.length + ' chưa nhận diện · ' +
       st.issues.length + ' cặp tương tác (' + ['contra', 'major', 'moderate', 'minor'].map((k) => HLX_DDI_LV[k].ic + st.cnt[k]).join(' ') + ')' +
       ' — quét lúc ' + d.toLocaleDateString('vi-VN') + ' ' + d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -15149,7 +15194,7 @@ async function banPdfLines(PL, page) {
       box.appendChild(ddiH('div', { style: 'font-size:11.5px;color:#475569;margin:2px 0', text: 'Dữ liệu FDA: ' + Object.keys(gr.ings).length + ' hoạt chất, ' + Object.keys(gr.pairs).length + ' cặp — tải lúc ' + gd.toLocaleDateString('vi-VN') + ' ' + gd.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) }));
     }
     if (c.names.length && !ddiCatBusy) {
-      row.appendChild(ddiH('button', { type: 'button', class: 'bt', text: ddiCatShow ? '▲ Ẩn danh sách cặp' : '▼ Xem các cặp tương tác', onclick: () => { ddiCatShow = !ddiCatShow; ddiRenderPanel(); } }));
+      row.appendChild(ddiH('button', { type: 'button', class: 'bt', text: ddiCatShow ? '▲ Ẩn danh sách cặp' : '▼ Xem các cặp tương tác', onclick: (e) => { ddiCatShow = !ddiCatShow; if (ddiCatShow) e.target.textContent = 'Đang tính…'; setTimeout(() => { if (ddiCatShow) ddiCatCompute(false); ddiRenderPanel(); }, 50); } }));
     }
     box.appendChild(row);
     if (ddiCatShow && c.names.length && !ddiCatBusy) {
@@ -15301,7 +15346,12 @@ async function banPdfLines(PL, page) {
 
   function ddiShow() {
     ddiOpen = true;
-    ddiRefresh(true);
+    ddiCatShow = false;
+    let p = document.getElementById('hlx-ddi-panel');
+    if (!p) { p = ddiH('div', { id: 'hlx-ddi-panel' }); document.body.appendChild(p); }
+    p.textContent = '';
+    p.appendChild(ddiH('div', { class: 'hd' }, [ddiH('span', { text: '💊 Đang kiểm tra tương tác…' }), ddiH('button', { class: 'x', type: 'button', title: 'Đóng', text: '✕', onclick: ddiClose })]));
+    requestAnimationFrame(() => setTimeout(() => { if (ddiOpen) ddiRefresh(true); }, 0));
   }
   function ddiClose() {
     ddiOpen = false;
@@ -17596,18 +17646,25 @@ async function banPdfLines(PL, page) {
         if (!(j.Data || []).length || page >= (j.PageCount || 1)) break;
       }
     } catch (e) { window.__hlxOpdDiag += ' · lỗi DS cấp cứu: ' + e.message; }
-    const by = {}; let skip = 0, bhyt = 0, dup = 0; const cases = [], seenP = {};
+    const by = {}; let skip = 0, bhyt = 0, dup = 0; const cases = [], seenP = {}, merged = [];
     rows.forEach((x) => {
       const nm = opdLabel(x);
       if (!nm) { skip++; return; }
       const pk = nm + '|' + (nm === 'PK CS2_Dịch vụ' ? (x.patient_id || x.person_code || x.visit_code || x.patient_visit_id) : (x.patient_visit_id || x.visit_code || x.patient_id));
-      if (x.patient_id || x.person_code || x.visit_code || x.patient_visit_id) { if (seenP[pk]) { dup++; return; } seenP[pk] = 1; }
+      if (x.patient_id || x.person_code || x.visit_code || x.patient_visit_id) { if (seenP[pk]) {
+          dup++; const g = seenP[pk];
+          const info = (y) => ({ key: d + '|' + pk, ten: y.full_name || y.patient_name || '', ns: y.date_of_birth ? String(y.date_of_birth).slice(0, 4) : '', ma: y.visit_code || y.person_code || '', gio: String(y.created_date_time || y.actual_visit_date_time || '').slice(0, 16), phong: y.area_name || '', nm: nm, thuc: opdLabel(Object.assign({}, y, { health_insurance_id: 'x' })) || '' });
+          if (!g.listed) { g.listed = true; merged.push(Object.assign(info(g.x), { tinh: 'Có' })); }
+          merged.push(Object.assign(info(x), { tinh: 'Không (gộp)' }));
+          return;
+        }
+        seenP[pk] = { x: x, listed: false }; }
       const o = by[nm] = by[nm] || { tong: 0, bhyt: 0, dv: 0 }; o.tong++;
       const isB = !!x.health_insurance_id || nm === 'PK CS2_CC'; if (isB) o.bhyt++; else o.dv++;
       cases.push({ nm: nm, ten: x.full_name || x.patient_name || '', ns: x.date_of_birth ? String(x.date_of_birth).slice(0, 4) : '', gt: x.gender === 1 ? 'Nam' : (x.gender === 0 ? 'Nữ' : ''), ma: x.visit_code || x.person_code || '', gio: String(x.created_date_time || x.actual_visit_date_time || '').slice(0, 16), loai: isB ? 'BHYT' : 'Dịch vụ', phong: x.area_name || '', pid: String(x.patient_id || x.person_code || x.visit_code || x.patient_visit_id || ''), vid: String(x.patient_visit_id || x.visit_code || '') });
     });
     const tot = rows.length - skip - dup; bhyt = tot - ((by['PK CS2_CC'] || {}).tong || 0) - ((by['PK CS2_Dịch vụ'] || {}).tong || 0);
-    return { day: d, total: tot, by: by, skip: skip, bhyt: bhyt, cases: cases, dup: dup, raw: rows.length };
+    return { day: d, total: tot, by: by, skip: skip, bhyt: bhyt, cases: cases, dup: dup, raw: rows.length, merged: merged };
   }
   function opdRange() {
     const d = fEl.value || ymd(new Date()), today = ymd(new Date());
@@ -17623,21 +17680,22 @@ async function banPdfLines(PL, page) {
   }
   const CASE_HEAD = ['STT', 'Họ tên', 'Năm sinh', 'Giới', 'Mã lượt khám', 'Giờ tiếp nhận', 'Phòng / khoa', 'Loại'];
   const caseRows = (cs) => cs.slice().sort((a, b) => (a.gio < b.gio ? -1 : 1)).map((c, i) => [i + 1, c.ten, c.ns, c.gt, c.ma, c.gio ? fmtT(c.gio) : '', c.nm, c.loai]);
-  function dlXLSX(name, head, rows) {
+  function dlXLSX(name, head, rows, extra) {
     const enc = new TextEncoder();
     const esc = (v) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const col = (i) => String.fromCharCode(65 + i);
-    const xr = [head].concat(rows).map((r, ri) => '<row r="' + (ri + 1) + '">' + r.map((v, i) => { const ref = col(i) + (ri + 1), st = ri ? '' : ' s="1"'; return typeof v === 'number' ? '<c r="' + ref + '"' + st + '><v>' + v + '</v></c>' : '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t>' + esc(v) + '</t></is></c>'; }).join('') + '</row>').join('');
+    const sheets = [{ name: 'Danh sach', head: head, rows: rows }].concat(extra || []);
+    const xmlRows = (hd, rs) => [hd].concat(rs).map((r, ri) => '<row r="' + (ri + 1) + '">' + r.map((v, i) => { const ref = col(i) + (ri + 1), st = ri ? '' : ' s="1"'; return typeof v === 'number' ? '<c r="' + ref + '"' + st + '><v>' + v + '</v></c>' : '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t>' + esc(v) + '</t></is></c>'; }).join('') + '</row>').join('');
     const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
     const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', M = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', CT = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
     const files = [
-      ['[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="' + CT + 'sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="' + CT + 'worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="' + CT + 'styles+xml"/></Types>'],
+      ['[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="' + CT + 'sheet.main+xml"/>' + sheets.map((x, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="' + CT + 'worksheet+xml"/>').join('') + '<Override PartName="/xl/styles.xml" ContentType="' + CT + 'styles+xml"/></Types>'],
       ['_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + R + '/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
-      ['xl/workbook.xml', '<workbook xmlns="' + M + '" xmlns:r="' + R + '"><sheets><sheet name="Danh sach" sheetId="1" r:id="rId1"/></sheets></workbook>'],
-      ['xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + R + '/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' + R + '/styles" Target="styles.xml"/></Relationships>'],
+      ['xl/workbook.xml', '<workbook xmlns="' + M + '" xmlns:r="' + R + '"><sheets>' + sheets.map((x, i) => '<sheet name="' + esc(x.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>'],
+      ['xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((x, i) => '<Relationship Id="rId' + (i + 1) + '" Type="' + R + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + R + '/styles" Target="styles.xml"/></Relationships>'],
       ['xl/styles.xml', '<styleSheet xmlns="' + M + '"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>'],
-      ['xl/worksheets/sheet1.xml', '<worksheet xmlns="' + M + '"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><cols>' + head.map((h, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + Math.min(45, rows.reduce((m, r) => Math.max(m, String(r[i]).length), h.length) + 3) + '" customWidth="1"/>').join('') + '</cols><sheetData>' + xr + '</sheetData></worksheet>'],
     ];
+    sheets.forEach((sh, k) => files.push(['xl/worksheets/sheet' + (k + 1) + '.xml', '<worksheet xmlns="' + M + '"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><cols>' + sh.head.map((h, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + Math.min(100, sh.rows.reduce((m, r) => Math.max(m, String(r[i]).length), h.length) + 3) + '" customWidth="1"/>').join('') + '</cols><sheetData>' + xmlRows(sh.head, sh.rows) + '</sheetData></worksheet>']));
     const crc = (b) => { let c = -1; for (let i = 0; i < b.length; i++) { c ^= b[i]; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return (c ^ -1) >>> 0; };
     const bin = (spec) => { const o = []; spec.forEach((p) => { for (let i = 0; i < p[1]; i++) o.push((p[0] >>> (8 * i)) & 255); }); return new Uint8Array(o); };
     const parts = [], cen = []; let off = 0;
@@ -17654,7 +17712,69 @@ async function banPdfLines(PL, page) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(parts.concat(cen, [end]), { type: CT + 'sheet' })); a.download = name + '.xlsx';
     document.body.appendChild(a); a.click(); a.remove();
   }
-  function showCases(title, cs, fname) {
+  const MERGE_HEAD = ['STT', 'Họ tên', 'Năm sinh', 'Mã lượt khám', 'Giờ tiếp nhận', 'Phòng khám thực tế', 'Tính vào nhóm', 'Được đếm'];
+  const mergeRows = (ms) => ms.slice().sort((a, b) => (a.key + a.gio < b.key + b.gio ? -1 : 1)).map((m, i) => [i + 1, m.ten, m.ns, m.ma, m.gio ? fmtT(m.gio) : '', m.phong, m.nm, m.tinh]);
+  const OPD_NOTES = [
+    'CÁCH ĐẾM: người không có số thẻ BHYT được tính vào PK CS2_Dịch vụ (trừ Khám sức khỏe, Tiêm ngừa); mỗi người chỉ đếm 1 lần/ngày dù khám nhiều phòng.',
+    'Vì vậy số ở đây có thể ÍT HƠN file Excel xuất từ web HIS (file HIS ghi mỗi phòng khám 1 dòng). Số từng chuyên khoa không gồm lượt dịch vụ.',
+    'Nguyên nhân khác có thể làm lệch:',
+    '- Bộ lọc khi xuất trên HIS (ngày, khu vực, trạng thái, ô "Đã hoàn thành") có thể loại bớt ca mà script vẫn đếm.',
+    '- Hai file xuất khác thời điểm: ca tiếp nhận sau lúc xuất chỉ có ở file xuất sau.',
+    '- Script bổ sung ca từ danh sách cấp cứu và bỏ các ca có chữ "test" trong họ tên.',
+    '- Ca ở phòng không thuộc bảng báo cáo không được tính.',
+  ];
+  // ---- đối chiếu với file Excel xuất từ web HIS (đọc ngay trên máy, không gửi đi đâu)
+  async function readHisXlsx(file) {
+    const u = new Uint8Array(await file.arrayBuffer()), v = new DataView(u.buffer), td = new TextDecoder();
+    let e = u.length - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error('Không phải file .xlsx');
+    const zip = {};
+    for (let i = 0, o = v.getUint32(e + 16, true); i < v.getUint16(e + 10, true); i++) {
+      const nl = v.getUint16(o + 28, true), lo = v.getUint32(o + 42, true), at = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true);
+      zip[td.decode(u.subarray(o + 46, o + 46 + nl))] = { m: v.getUint16(o + 10, true), d: u.subarray(at, at + v.getUint32(o + 20, true)) };
+      o += 46 + nl + v.getUint16(o + 30, true) + v.getUint16(o + 32, true);
+    }
+    const read = async (n) => { const f = zip[n]; if (!f) return ''; return f.m ? new Response(new Blob([f.d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : td.decode(f.d); };
+    const un = (t) => t.replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d)).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+    const text = (x) => un((x.match(/<(?:\w+:)?t(?: [^>]*)?>[^<]*</g) || []).map((t) => t.slice(t.indexOf('>') + 1, -1)).join(''));
+    const shared = ((await read('xl/sharedStrings.xml')).match(/<(?:\w+:)?si>[\s\S]*?<\/(?:\w+:)?si>/g) || []).map(text);
+    const sheet = await read(Object.keys(zip).filter((n) => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort()[0]);
+    const rows = (sheet.match(/<(?:\w+:)?row[ >][\s\S]*?<\/(?:\w+:)?row>/g) || []).map((r) => {
+      const o = {};
+      (r.match(/<(?:\w+:)?c [^>]*?(?:\/>|>[\s\S]*?<\/(?:\w+:)?c>)/g) || []).forEach((c) => {
+        const col = (c.match(/ r="([A-Z]+)/) || [])[1], val = (c.match(/<(?:\w+:)?v>([^<]*)</) || [])[1];
+        o[col] = / t="s"/.test(c) ? shared[+val] : (/ t="inlineStr"/.test(c) ? text(c) : un(val || ''));
+      });
+      return o;
+    });
+    const hi = rows.findIndex((r) => Object.values(r).indexOf('Họ tên') >= 0 && Object.values(r).indexOf('Ngày sinh') >= 0);
+    if (hi < 0) throw new Error('Không thấy cột "Họ tên" và "Ngày sinh" (cần file Danh sách thăm khám ngoại trú của HIS)');
+    const col = (n) => Object.keys(rows[hi]).find((k) => rows[hi][k] === n);
+    const cT = col('Họ tên'), cS = col('Ngày sinh'), cA = col('Tên khu vực'), cD = col('Ngày tạo'), cP = col('PID');
+    return rows.slice(hi + 1).filter((r) => r[cT] && !/test/i.test(r[cT])).map((r) => ({
+      ten: r[cT], ns: (String(r[cS]).match(/\d{4}/) || [''])[0], ngay: String(r[cD] || '').split('/').slice(0, 2).join('/'), phong: r[cA] || '', ma: r[cP] || '' }));
+  }
+  const DIFF_HEAD = ['STT', 'Chỉ có ở', 'Họ tên', 'Năm sinh', 'Ngày', 'Phòng khám', 'Mã (lượt khám / PID)'];
+  function compareHis(his, cases, merged) {
+    const key = (x) => String(x.ten).normalize('NFC').toUpperCase().replace(/\s+/g, ' ').trim() + '|' + x.ns + '|' + x.ngay;
+    const day = (g) => (g ? g.slice(8, 10) + '/' + g.slice(5, 7) : '');
+    const first = {}; merged.filter((m) => m.tinh === 'Có').forEach((m) => { first[m.ma + '|' + m.gio] = 1; });
+    const mine = cases.concat(merged.filter((m) => m.tinh !== 'Có')).map((c) => ({ ten: c.ten, ns: c.ns, ngay: day(c.gio), phong: c.phong, ma: c.ma }));
+    const left = {}; his.forEach((h) => { (left[key(h)] = left[key(h)] || []).push(h); });
+    const only = [];
+    mine.forEach((c) => { const l = left[key(c)]; if (l && l.length) l.pop(); else only.push(Object.assign({ o: 'Script' }, c)); });
+    Object.keys(left).forEach((k) => left[k].forEach((h) => only.push(Object.assign({ o: 'File HIS' }, h))));
+    return { nMine: mine.length, nScript: only.filter((x) => x.o === 'Script').length, nHis: only.filter((x) => x.o === 'File HIS').length,
+      rows: only.map((x, i) => [i + 1, x.o, x.ten, x.ns, x.ngay, x.phong, x.ma]) };
+  }
+  let hisDiff = null;
+  function noteSheets(ms) {
+    const out = [{ name: 'Ghi chu', head: ['Ghi chú về số liệu'], rows: OPD_NOTES.map((t) => [t]) }];
+    out.push({ name: 'Luot bi gop', head: MERGE_HEAD, rows: mergeRows(ms) });
+    if (hisDiff) { out[0].rows.push([hisDiff.text]); out.push({ name: 'Doi chieu HIS', head: DIFF_HEAD, rows: hisDiff.rows }); }
+    return out;
+  }
+  function showCases(title, cs, fname, ms) {
     dl.textContent = '';
     const box = cls('div', 'hs-dl hs-rp'); box.style.cssText = 'width:min(900px,96vw);max-height:94vh;overflow:auto';
     box.appendChild(cls('h3', '', title + ' (' + cs.length + ' ca)'));
@@ -17663,14 +17783,14 @@ async function banPdfLines(PL, page) {
     caseRows(cs).forEach((r) => { const tr = cls('tr'); r.forEach((v) => tr.appendChild(cls('td', '', String(v)))); t.appendChild(tr); });
     w.appendChild(t); box.appendChild(w);
     const ft = cls('div', 'ft'); const c = cls('button', 'hs-b g', 'Đóng'), d = cls('button', 'hs-b v', '⬇ Tải Excel'); c.type = d.type = 'button';
-    c.onclick = () => dl.classList.remove('on'); d.onclick = () => dlXLSX(fname, CASE_HEAD, caseRows(cs));
+    c.onclick = () => dl.classList.remove('on'); d.onclick = () => dlXLSX(fname, CASE_HEAD, caseRows(cs), noteSheets(ms || []));
     ft.append(c, d); box.appendChild(ft); dl.appendChild(box); dl.classList.add('on');
   }
   function opdRender(list, rg) {
     bodyEl.textContent = '';
-    const agg = {}, T = { tong: 0, bhyt: 0, dv: 0 }; let skipN = 0; const allC = [];
+    const agg = {}, T = { tong: 0, bhyt: 0, dv: 0 }; let skipN = 0; const allC = [], allM = [];
     OPD_ORDER.forEach((n) => { agg[n] = { tong: 0, bhyt: 0, dv: 0 }; });
-    list.forEach((r) => { skipN += r.skip || 0; (r.cases || []).forEach((c) => allC.push(c)); Object.keys(r.by).forEach((nm) => { agg[nm].tong += r.by[nm].tong; agg[nm].bhyt += r.by[nm].bhyt || 0; agg[nm].dv += r.by[nm].dv || 0; T.tong += r.by[nm].tong; T.bhyt += r.by[nm].bhyt || 0; T.dv += r.by[nm].dv || 0; }); });
+    list.forEach((r) => { allM.push.apply(allM, r.merged || []); skipN += r.skip || 0; (r.cases || []).forEach((c) => allC.push(c)); Object.keys(r.by).forEach((nm) => { agg[nm].tong += r.by[nm].tong; agg[nm].bhyt += r.by[nm].bhyt || 0; agg[nm].dv += r.by[nm].dv || 0; T.tong += r.by[nm].tong; T.bhyt += r.by[nm].bhyt || 0; T.dv += r.by[nm].dv || 0; }); });
     const mkT = (head, rows, foot, topBold) => {
       const t = cls('table', 'hs'), hr = cls('tr');
       if (head.length <= 5) { t.style.cssText = 'width:auto;min-width:420px;margin:6px auto'; t.classList.add('nr'); }
@@ -17702,7 +17822,9 @@ async function banPdfLines(PL, page) {
         const td = cls('td'), b = cls('button', 'hs-b', 'Xem'); td.style.cssText = 'text-align:center';
         b.type = 'button'; b.style.cssText = 'height:28px;padding:0 10px;font-size:12px;background:#2563eb;color:#fff';
         if (!cs.length) { b.disabled = true; b.style.opacity = '.35'; b.style.cursor = 'default'; }
-        b.onclick = () => showCases(c[0], cs, rangeName + '-' + c[0].replace(/\s+/g, '_'));
+        const nm = room[c[0]];
+        const ms = c[0] === 'Tổng' || c[0] === 'Dịch vụ' ? allM : allM.filter((m) => (c[0] === 'BHYT' ? m.nm !== 'PK CS2_Dịch vụ' && m.nm !== 'PK CS2_CC' : m.nm === nm || m.thuc === nm));
+        b.onclick = () => showCases(c[0], cs, rangeName + '-' + c[0].replace(/\s+/g, '_'), ms);
         td.appendChild(b); hb.appendChild(td);
       });
       ht.append(hh, hv, hb); hw.appendChild(ht); bodyEl.appendChild(hw);
@@ -17725,11 +17847,45 @@ async function banPdfLines(PL, page) {
       line('• ' + people + (mode === 'ngay' ? ' bệnh nhân' : ' lượt người (tính theo từng ngày)') + ' đến khám, tạo thành ' + T.tong + ' lượt khám tại các phòng' + (nMulti ? ' (' + nMulti + ' người khám từ 2 phòng trở lên)' : '') + '.');
       if (skipN) line('• Có ' + skipN + ' lượt ở phòng không thuộc bảng báo cáo nên không được tính.');
       line('Khi đối chiếu với Excel của web HIS', true);
-      line('• File của HIS theo bộ lọc đang chọn trên màn hình (ngày, khu vực, trạng thái, ô "Đã hoàn thành"), nên có thể ít hơn số ở đây. Script đếm cả ca chưa hoàn thành và bổ sung ca trong danh sách cấp cứu.');
-      line('• Số này đọc tại thời điểm bấm xem. HIS cập nhật thêm sau đó thì hai lần xuất có thể khác nhau.');
+      OPD_NOTES.forEach((t) => line(t));
+      const nGop = allM.filter((m) => m.tinh !== 'Có').length;
+      line('SỐ LIỆU: script đếm ' + T.tong + ' lượt; lượt bị gộp ' + nGop + '; nếu đếm mỗi phòng 1 lượt là ' + (T.tong + nGop) + '.', true);
+      hisDiff = null;
+      const pickF = document.createElement('input'); pickF.type = 'file'; pickF.accept = '.xlsx'; pickF.style.display = 'none';
+      const bCmp = cls('button', 'hs-b', '📂 Đối chiếu với Excel HIS'); bCmp.type = 'button'; bCmp.style.cssText = 'margin:6px 0;height:30px;padding:0 14px;font-size:12px;background:#16a34a;color:#fff';
+      const res = cls('div');
+      bCmp.onclick = () => pickF.click();
+      pickF.onchange = async () => {
+        const f = pickF.files[0]; if (!f) return;
+        res.textContent = 'Đang đọc file...'; hisDiff = null;
+        try {
+          const his = await readHisXlsx(f), d = compareHis(his, allC, allM);
+          d.text = 'Đối chiếu "' + f.name + '": file HIS ' + his.length + ' dòng; script đếm ' + T.tong + ' (tính cả lượt gộp: ' + d.nMine + '); chỉ có ở script: ' + d.nScript + '; chỉ có ở file HIS: ' + d.nHis + '.';
+          hisDiff = d; res.textContent = '';
+          const h = cls('div', '', d.text); h.style.cssText = 'font-weight:700'; res.appendChild(h);
+          if (d.rows.length) {
+            const w = cls('div'); w.style.cssText = 'overflow-x:auto;background:#fff';
+            const t = cls('table', 'hs'), hr = cls('tr'); DIFF_HEAD.forEach((x) => hr.appendChild(cls('th', '', x))); t.appendChild(hr);
+            d.rows.forEach((r) => { const tr = cls('tr'); r.forEach((x) => tr.appendChild(cls('td', '', String(x)))); t.appendChild(tr); });
+            w.appendChild(t); res.appendChild(w);
+          }
+        } catch (e) { res.textContent = 'Không đối chiếu được: ' + e.message; }
+        pickF.value = '';
+      };
+      box.append(bCmp, pickF, res);
+      if (nGop) {
+        line('Đã gộp ' + nGop + ' lượt của ' + new Set(allM.map((m) => m.key)).size + ' người (tính theo từng ngày). Danh sách đầy đủ:', true);
+        const wrap = cls('div'); wrap.style.cssText = 'overflow-x:auto;background:#fff';
+        const bDl = cls('button', 'hs-b', '⬇ Tải Excel danh sách này'); bDl.type = 'button'; bDl.style.cssText = 'margin:4px 0 8px;height:30px;padding:0 14px;font-size:12px;background:#2563eb;color:#fff';
+        bDl.onclick = () => dlXLSX(rangeName + '-luot-bi-gop', MERGE_HEAD, mergeRows(allM), noteSheets([]).filter((x) => x.name !== 'Luot bi gop'));
+        box.appendChild(bDl);
+        const t = cls('table', 'hs'), hr = cls('tr'); MERGE_HEAD.forEach((h) => hr.appendChild(cls('th', '', h))); t.appendChild(hr);
+        mergeRows(allM).forEach((r) => { const tr = cls('tr'); r.forEach((v) => tr.appendChild(cls('td', '', String(v)))); t.appendChild(tr); });
+        wrap.appendChild(t); box.appendChild(wrap);
+      }
       if (multi.length) {
         const b1 = cls('button', 'hs-b', 'Xem bệnh nhân khám nhiều phòng'); b1.type = 'button'; b1.style.cssText = 'margin-top:8px;height:30px;padding:0 14px;font-size:12px;background:#f97316;color:#fff';
-        b1.onclick = () => showCases('Bệnh nhân khám nhiều phòng, mỗi lượt một dòng', multi, rangeName + '-kham-nhieu-phong');
+        b1.onclick = () => showCases('Bệnh nhân khám nhiều phòng, mỗi lượt một dòng', multi, rangeName + '-kham-nhieu-phong', allM);
         box.appendChild(b1);
       }
       bodyEl.appendChild(box);
@@ -17741,7 +17897,7 @@ async function banPdfLines(PL, page) {
       bodyEl.appendChild(cls('div', 'hs-t', mode === 'thang' ? 'Từng ngày' : 'Từng tháng'));
       mkT([mode === 'thang' ? 'Ngày' : 'Tháng'].concat(names, ['Tổng']), Object.keys(grp).map((k) => [k].concat(names.map((n) => grp[k].reduce((x, r) => x + (r.by[n] ? r.by[n].tong : 0), 0)), [grp[k].reduce((x, r) => x + r.total, 0)])), ['Cộng'].concat(names.map((n) => agg[n].tong), [T.tong]));
     }
-    bodyEl.appendChild(cls('div', 'hs-foot', 'Ngoại trú tính theo ngày dương lịch (0h–24h); tổng lượt khám bằng số dòng trong danh sách khám của HIS. Lượt không có số thẻ BHYT tính vào PK CS2_Dịch vụ (PK CS2_CC chỉ gồm ca cấp cứu có BHYT); phòng không có trong danh sách báo cáo bị bỏ qua' + (skipN ? ' (đã bỏ qua ' + skipN + ' lượt)' : '') + '. Số liệu đọc trực tiếp từ HIS, không lưu thông tin bệnh nhân.'));
+    bodyEl.appendChild(cls('div', 'hs-foot', 'Ngoại trú tính theo ngày dương lịch (0h–24h); lượt không có số thẻ BHYT tính vào PK CS2_Dịch vụ, mỗi người 1 lần/ngày (PK CS2_CC chỉ gồm ca cấp cứu có BHYT); phòng không có trong danh sách báo cáo bị bỏ qua' + (skipN ? ' (đã bỏ qua ' + skipN + ' lượt)' : '') + '. Số liệu đọc trực tiếp từ HIS, không lưu thông tin bệnh nhân.'));
   }
   let opdSeq = 0;
   async function runOpd() {
