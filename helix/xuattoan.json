@@ -2122,6 +2122,70 @@
    "same": "",
    "muc": "NHAC",
    "nd": "Paracetamol liều cao kéo dài có thể làm tăng INR."
+  },
+  {
+   "g": "cd",
+   "thuoc": "3b;vitamin+b1+b6;thiamin+pyridoxin;thiamine+pyridoxine",
+   "tru": "",
+   "icd": "E51;E53;E56",
+   "muc": "CANH_BAO",
+   "nd": "Vitamin 3B: cần mã thiếu vitamin nhóm B"
+  },
+  {
+   "g": "cd",
+   "thuoc": "magnesi+b6;magne b6;magnesium+b6;magnesi+pyridoxin;magnesium+pyridoxine",
+   "tru": "",
+   "icd": "E53.1;E61.2;E83.4",
+   "muc": "CANH_BAO",
+   "nd": "Magnesi B6: cần mã thiếu magnesi hoặc vitamin B6"
+  },
+  {
+   "g": "cd",
+   "thuoc": "vitamin c;acid ascorbic;ascorbic acid",
+   "tru": "",
+   "icd": "E54",
+   "muc": "CANH_BAO",
+   "nd": "Cần mã thiếu vitamin C"
+  },
+  {
+   "g": "cd",
+   "thuoc": "vitamin e;tocopherol",
+   "tru": "",
+   "icd": "E56.0",
+   "muc": "CANH_BAO",
+   "nd": "Cần mã thiếu vitamin E"
+  },
+  {
+   "g": "cd",
+   "thuoc": "vitamin d;vitamin d3;cholecalciferol;colecalciferol",
+   "tru": "",
+   "icd": "E55;E58;M80-M83",
+   "muc": "CANH_BAO",
+   "nd": "Cần mã thiếu vitamin D, thiếu calci hoặc loãng xương"
+  },
+  {
+   "g": "cd",
+   "thuoc": "vitamin a;retinol",
+   "tru": "",
+   "icd": "E50",
+   "muc": "CANH_BAO",
+   "nd": "Cần mã thiếu vitamin A"
+  },
+  {
+   "g": "cd",
+   "thuoc": "vitamin pp;nicotinamid",
+   "tru": "",
+   "icd": "E52",
+   "muc": "CANH_BAO",
+   "nd": "Cần mã thiếu niacin"
+  },
+  {
+   "g": "cd",
+   "thuoc": "vitamin b1;vitamin b6",
+   "tru": "b12;3b;magnes;magne;thiamin+pyridoxin;b1+b6",
+   "icd": "E51;E53",
+   "muc": "CANH_BAO",
+   "nd": "Cần mã thiếu vitamin nhóm B"
   }
  ]
 }
