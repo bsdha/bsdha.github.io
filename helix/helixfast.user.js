@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Helixfast
 // @namespace    https://his.benhvienbinhduong.org.vn/
-// @version      2.53
+// @version      2.54
 // @description  Tiện ích Helix
 // @match        https://his.benhvienbinhduong.org.vn/*
 // @run-at       document-start
@@ -12,6 +12,7 @@
 // @connect      rxnav.nlm.nih.gov
 // @connect      api.fda.gov
 // @connect      workers.dev
+// @connect      raw.githubusercontent.com
 // @require      https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js
 // @updateURL    https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js
 // @downloadURL  https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js
@@ -77,7 +78,7 @@
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.53';
+  const HELIXFAST_VERSION = '2.54';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
@@ -102,8 +103,6 @@
       desc: ['Tự điền Chẩn đoán ra viện / ICD từ Chẩn đoán ban đầu'] },
     { id: 'icdname', name: 'Đổi tên ICD mặc định (tự thay tên ICD theo bảng quy tắc)', pages: ['exam', 'ipd', 'emerg', 'other'],
       desc: ['Khi chọn mã ICD có trong bảng quy tắc, tự thay tên ICD (chỉnh bảng: menu chuột phải → Đổi tên ICD mặc định)'] },
-    { id: 'nsaidisch', name: 'Cảnh báo NSAID khi chẩn đoán thiếu máu cơ tim cục bộ (I20, I25)', pages: ['exam'],
-      desc: ['Toa có thuốc NSAID mà phần chẩn đoán có mã ICD I20.x / I25.x: hiện cảnh báo và tô đỏ dòng thuốc (chỉnh danh sách: menu chuột phải → Cảnh báo NSAID + thiếu máu cơ tim)'] },
     { id: 'ipdsync', name: 'Tự đồng bộ triệu chứng ↔ Toàn thân/Bộ phận', pages: ['ipd', 'emerg'],
       desc: ['Đồng bộ triệu chứng ↔ Toàn thân / Bộ phận'] },
     { id: 'ipdvitals', name: 'Nội trú: nút "In phiếu theo dõi chức năng sống" (in bảng theo dõi từ danh sách bệnh nhân)', pages: ['ipd'],
@@ -122,8 +121,6 @@
       desc: ['Liều dùng tự động (Sáng/Trưa/Chiều/Tối) và Cách dùng tự động (Đ.Dùng)', 'Tổng S.Lg tự tính, hỗ trợ thuốc "Bỏ phần dư"', 'Cột Số ngày trong bảng đơn; ngày Tái khám tự theo số ngày lớn nhất', 'Sắp xếp thứ tự thuốc'] },
     { id: 'history', name: 'Popup lịch sử khám', pages: ['exam', 'ipd', 'emerg', 'other'],
       desc: ['Popup xem lịch sử khám'] },
-    { id: 'ddi', name: 'Kiểm tra tương tác thuốc', pages: ['exam', 'ipd', 'emerg', 'other'],
-      desc: ['Rà soát tương tác giữa các thuốc trong đơn'] },
     { id: 'room', name: 'Chọn phòng nhanh / ghim phòng / tự bấm Tìm kiếm', pages: ['other', 'exam'],
       desc: ['Chọn phòng nhanh, ghim phòng mặc định', 'Tự bấm Tìm kiếm khi đổi phòng'] },
     { id: 'misc', name: 'Tiện ích chung (cuộn lên đầu, con trỏ tay, kéo cột, in...)', pages: ['exam', 'ipd', 'emerg', 'other'],
@@ -161,28 +158,50 @@
   }
   hlxApplySite(hlxSiteId());
   function hlxOpenSiteDialog() {
-    const bg = document.createElement('div');
-    bg.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:2147483647;display:flex;align-items:center;justify-content:center';
-    const box = document.createElement('div');
-    box.style.cssText = 'background:#fff;color:#0f172a;border-radius:12px;padding:16px;width:420px;max-width:92vw;font:14px sans-serif';
-    const h = document.createElement('div'); h.textContent = '🏥 Chọn cơ sở làm việc'; h.style.cssText = 'font-weight:700;margin-bottom:10px';
-    box.appendChild(h);
+    if (document.getElementById('hlx-site')) return;
+    const el = (tag, css, text) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (text !== undefined) e.textContent = text; if (tag === 'button') e.type = 'button'; return e; };
+    const bg = el('div', 'position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:2147483647;display:flex;align-items:center;justify-content:center');
+    bg.id = 'hlx-site';
+    const box = el('div', 'background:#fff;color:#0f172a;border-radius:16px;overflow:hidden;width:460px;max-width:94vw;max-height:92vh;overflow-y:auto;font:14px/1.4 system-ui,sans-serif;box-shadow:0 20px 50px rgba(0,0,0,.3)');
+    const head = el('div', 'padding:14px 18px;background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff');
+    head.append(el('div', 'font-weight:700;font-size:16px', '🏥 Chọn cơ sở làm việc'), el('div', 'font-size:12px;opacity:.85;margin-top:2px', HLX_BV + ' · lưu riêng trên máy này'));
+    const body = el('div', 'padding:14px 18px'), list = el('div');
+    const foot = el('div', 'display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid #e2e8f0;background:#f8fafc');
     const cur = hlxSiteId();
-    HLX_SITES.concat({ id: null, label: 'Đóng' }).forEach((x) => {
-      const b = document.createElement('button'); b.type = 'button';
-      const on = x.id === cur;
-      b.textContent = (on ? '✓ ' : '') + x.label;
-      b.style.cssText = 'display:block;width:100%;text-align:left;margin:6px 0;padding:10px 12px;border-radius:8px;cursor:pointer;border:1px solid ' + (on ? '#2563eb;background:#eff6ff;font-weight:700' : '#cbd5e1;background:#fff');
-      b.onclick = () => {
-        if (x.id !== null) {
-          try { localStorage.setItem(HLX_SITE_KEY, x.id); } catch (e) { alert('Trình duyệt không cho lưu lựa chọn này.'); }
-          hlxApplySite(x.id);
-        }
-        bg.remove();
-      };
-      box.appendChild(b);
+    let pick = cur;
+    const names = { '': 'Mặc định', 1: 'Cơ sở 1', 2: 'Cơ sở 2' };
+    const rows = ['', '1', '2'].map((id) => {
+      const b = el('button'); b.setAttribute('role', 'radio');
+      const dot = el('span', 'flex:none;width:18px;height:18px;border-radius:50%;box-sizing:border-box');
+      const txt = el('span', 'flex:1');
+      txt.appendChild(el('span', 'display:block;font-weight:700', names[id]));
+      if (id === '2') txt.appendChild(el('span', 'display:block;font-size:12px;color:#64748b', 'Được điền Google Sheet & Web'));
+      b.append(dot, txt);
+      if (id === cur) b.appendChild(el('span', 'flex:none;font-size:11px;font-weight:700;color:#166534;background:#dcfce7;border-radius:99px;padding:2px 9px', 'Đang dùng'));
+      b.onclick = () => { pick = id; draw(); };
+      list.appendChild(b);
+      return { id: id, b: b, dot: dot };
     });
-    bg.appendChild(box); document.body.appendChild(bg);
+    function draw() {
+      rows.forEach((r) => {
+        const on = r.id === pick;
+        r.b.setAttribute('aria-checked', String(on));
+        r.b.style.cssText = 'display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:inherit;margin-bottom:8px;padding:10px 12px;border-radius:11px;cursor:pointer;border:2px solid ' + (on ? '#2563eb;background:#eff6ff' : '#e2e8f0;background:#fff');
+        r.dot.style.border = on ? '6px solid #2563eb' : '2px solid #94a3b8';
+      });
+    }
+    const btn = (text, css, fn) => { const b = el('button', 'font:inherit;font-weight:700;border-radius:9px;padding:8px 22px;cursor:pointer;' + css, text); b.onclick = fn; return b; };
+    const close = () => { bg.remove(); document.removeEventListener('keydown', onKey, true); };
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    foot.append(btn('Hủy', 'border:1px solid #cbd5e1;background:#fff;color:#334155', close), btn('OK, xác nhận', 'border:1px solid #2563eb;background:#2563eb;color:#fff', () => {
+      try { localStorage.setItem(HLX_SITE_KEY, pick); } catch (e) { alert('Trình duyệt không cho lưu lựa chọn này.'); }
+      hlxApplySite(pick);
+      window.dispatchEvent(new CustomEvent('hlx-site-change', { detail: pick }));
+      close();
+    }));
+    draw();
+    body.append(list); box.append(head, body, foot); bg.appendChild(box); document.body.appendChild(bg);
+    document.addEventListener('keydown', onKey, true);
   }
 
   function setNativeValue(element, value) {
@@ -6038,7 +6057,6 @@
       document.body.appendChild(bar);
     } catch (err) {}
   }
-  setInterval(hlxNsaidTick, 800);
 
   function hlxOpenNsaidDialog() {
     hlxNsaidEnsureCss();
@@ -6147,7 +6165,7 @@
       { ico: '📋', label: 'Liều dùng tự động', c: 'blue', fn: () => hlxOpenDoseDialog() },
       { ico: '💊', label: 'Cách dùng', c: 'green', fn: () => hlxOpenRouteDialog() },
       { ico: '🏷', label: 'Đổi tên ICD mặc định', c: 'amber', fn: () => hlxOpenIcdDialog() },
-      { ico: '❤', label: 'Cảnh báo NSAID + thiếu máu cơ tim', c: 'rose', fn: () => hlxOpenNsaidDialog() },
+      { ico: '🛡', label: 'Chống xuất toán BHYT', c: 'rose', fn: () => xtOpenPanel() },
       examIsPage() ? { ico: '📝', label: 'DS làm bệnh án ngoại trú', c: 'teal', fn: () => banOpenPanel() } : null,
       'sep',
       { ico: '⟳', label: 'Cập nhật', c: 'violet', fn: () => openUpdateDialog(), badge: hlxUpdState.hasNew ? 'v' + hlxUpdState.remote : '' },
@@ -12038,6 +12056,18 @@
     if (empty(r) && pay) r = await banApi(url, 'POST', body, 'HC');
     return r;
   }
+  // mẫu BANT theo phòng bác sĩ đang ngồi, không theo dịch vụ khám đầu tiên của bệnh nhân
+  const BAN_ROOMS = ['nội', 'ngoại', 'mắt', 'nhi', 'phụ sản', 'tai mũi họng', 'răng hàm mặt', 'y học cổ truyền'];
+  function banFormCode(room, services, saved) {
+    const first = (services[0] || {}).service_code;
+    const old = saved || (first ? first + '_OPD' : 'NOI_OPD');
+    const has = (text, k) => new RegExp('khám\\s+' + k + '(?![\\p{L}])', 'iu').test(String(text).normalize('NFC'));
+    const spec = BAN_ROOMS.find((k) => has(room, k));
+    if (!spec) return old;
+    const hit = services.find((x) => Object.values(x).some((v) => typeof v === 'string' && has(v, spec)));
+    if (hit && hit.service_code) return hit.service_code + '_OPD';
+    return spec === 'nội' ? 'NOI_OPD' : old;
+  }
   async function banPrintBundle(r, say, opt) {
     const vid = r.vid;
     const A = (u, d, m) => banApi(u, m || 'POST', d, 'HC');
@@ -12134,10 +12164,17 @@
       const st = await A('/api/emr-storage-sign/search', { private_key: pk0, patient_visit_id: vid }).catch(() => ({}));
       const pk = ((st.Data || [])[0] && ctx.recSig) ? banMd5(vid + '-BANT-MT-' + ctx.recSig) : pk0;
       const sp = banJson(((st.Data || [])[0] || {}).print_params_obj);
-      let spc = 'NOI_OPD';
-      try { const mi = await A('/api/medical-examination/get-medical-examination-info', { patient_visit_id: vid, patient_id: ctx.pid, payment_date_time: pay || null }); const sv = ((mi.Data || {}).list_objectjson_service || [])[0]; if (sv && sv.service_code) spc = sv.service_code + '_OPD'; } catch (e) {}
-      const nm = ctx.prob.print_name_e || String(doctor).replace(/^BS\.\s*/i, '');
-      const params = { clinical_specialty_code: (sp && sp.clinical_specialty_code) || spc, patient_visit_id: vid, cpoe_placer_order_id: null, created_by_user_name: nm, document_key: 'BANT-MT', private_key: pk, list_person_sign: '[]', status_date_time: ctx.nowIso, api_print: '/api/report-print/medical-record-print', emr_print_preview_flag: true };
+      let services = [];
+      try { const mi = await A('/api/medical-examination/get-medical-examination-info', { patient_visit_id: vid, patient_id: ctx.pid, payment_date_time: pay || null }); services = (mi.Data || {}).list_objectjson_service || []; } catch (e) {}
+      const room = ((document.body.innerText || '').match(/Nơi làm việc:\s*([^\n]+)/) || [])[1] || '';
+      const saved = (sp && sp.clinical_specialty_code) || '';
+      const spc = banFormCode(room.normalize('NFC'), services, saved);
+      // đã có bản lưu: khóa theo mẫu, tên bác sĩ, nội dung để HIS dựng lại khi một trong ba thay đổi
+      const key = (st.Data || [])[0] ? banMd5(vid + '-BANT-MT-' + [spc, nm, ctx.recSig || ''].join('-')) : pk;
+      // đang mở đúng bệnh nhân: tên bác sĩ là người đang đăng nhập (dòng "Xin chào" trên HIS)
+      const me = banLast.visitId === vid ? ((((document.body.innerText || '').match(/Xin chào,\s*([^\n]+)/) || [])[1] || '').trim()) : '';
+      const nm = me || ctx.prob.print_name_e || String(doctor).replace(/^BS\.\s*/i, '');
+      const params = { clinical_specialty_code: spc, patient_visit_id: vid, cpoe_placer_order_id: null, created_by_user_name: nm, document_key: 'BANT-MT', private_key: key, list_person_sign: '[]', status_date_time: ctx.nowIso, api_print: '/api/report-print/medical-record-print', emr_print_preview_flag: true };
       body = Object.assign({}, params, { emr_document_created_flag: true, print_params_obj: JSON.stringify(params) });
       delete body.api_print; delete body.emr_print_preview_flag;
       let pr = await banPrintApi('/api/report-print/medical-record-print', body);
@@ -13942,6 +13979,7 @@ async function banPdfLines(PL, page) {
 
   })();
 
+  var hlxXtBridge; // cầu nối giữa bộ tương tác và Chống xuất toán
   (function hlxDdiModule() {
   if (HLX_OFF) return;
   const HLX_DDI_LV = {
@@ -14462,7 +14500,7 @@ async function banPdfLines(PL, page) {
     const s = String(name || '');
     return /-\s*(lọ|tuýp|tuyp)\s*(\(|$)/i.test(s) || /(ophthalmic|nhỏ mắt|nhỏ mũi|xịt mũi|bôi ngoài da)/i.test(s);
   }
-  function hlxDdiAnalyze(drugs, custom) {
+  function hlxDdiAnalyze(drugs, custom, rules) {
     custom = custom || {};
     const list = drugs.map((d) => {
       const key = hlxDdiBrandKey(d.name);
@@ -14497,7 +14535,7 @@ async function banPdfLines(PL, page) {
               adv: 'Kiểm tra có chủ ý hay không; thường chỉ giữ một dòng.' });
           }
         });
-        HLX_DDI_RULES.forEach((r) => {
+        (rules || ddiRules()).forEach((r) => {
           if (r.same && shared.length) return;
           if (r.skipIf && (has(X, r.skipIf) || has(Y, r.skipIf))) return;
           if ((has(X, r.a) && has(Y, r.b)) || (has(Y, r.a) && has(X, r.b))) {
@@ -15225,6 +15263,7 @@ async function banPdfLines(PL, page) {
   }
 
   function ddiRenderPanel() {
+    return; // bảng cũ không còn dùng
     let p = document.getElementById('hlx-ddi-panel');
     if (!p) { p = ddiH('div', { id: 'hlx-ddi-panel' }); document.body.appendChild(p); }
     const res = ddiRes || ddiRun();
@@ -15359,24 +15398,7 @@ async function banPdfLines(PL, page) {
     if (p) p.remove();
     ddiApplyFilter();
   }
-  function ddiRefresh(force) {
-    const drugs = ddiReadDrugs();
-    const sig = drugs.map((d) => d.name).join('¦') + '#' + ddiAliasVer + '#' + ddiCatMapT;
-    if (!force && sig === ddiSig && ddiRes) return;
-    ddiSig = sig;
-    ddiNetFind.clear();
-    ddiRes = hlxDdiAnalyze(drugs, ddiCustomAll());
-    ddiBadge();
-    if (ddiOpen) ddiRenderPanel();
-    setTimeout(ddiAutoNet, 0);
-    ddiApplyFilter();
-    const c = ddiRes.issues.filter((i) => i.lv === 'contra');
-    const ck = c.map((i) => i.key).join('~');
-    if (c.length && ck !== ddiNotifiedKey) {
-      ddiToast('⛔ Phối hợp chống chỉ định: ' + ddiLabel(c[0].x) + ' + ' + ddiLabel(c[0].y) + ' — đã khóa nút Lưu lại.');
-    }
-    ddiNotifiedKey = ck;
-  }
+  function ddiRefresh() { ddiSig = ''; }
 
   function ddiIsSaveBtn(btn) {
     if (!btn || btn.textContent.replace(/\s+/g, ' ').trim() !== 'Lưu lại') return false;
@@ -15385,7 +15407,7 @@ async function banPdfLines(PL, page) {
     return true;
   }
   function ddiApplyLock() {
-    const locked = !!(ddiRes && ddiRes.issues.some((i) => i.lv === 'contra'));
+    const locked = xtPairHit; // cặp chống chỉ định do Chống xuất toán phát hiện
     document.querySelectorAll('button').forEach((b) => {
       if (!ddiIsSaveBtn(b)) { if (b.classList.contains('hlx-ddi-locked')) b.classList.remove('hlx-ddi-locked'); return; }
       if (locked && findRxTables().length) { b.classList.add('hlx-ddi-locked'); b.title = 'Toa có phối hợp chống chỉ định: loại bỏ thuốc liên quan để lưu'; }
@@ -15393,53 +15415,797 @@ async function banPdfLines(PL, page) {
     });
   }
 
-  const HLX_DDI_BLINK_MS = 500;
-  let ddiBlinkOn = false;
-  setInterval(() => {
-    try {
-      const b = document.getElementById('hlx-ddi-btn');
-      if (!b) return;
-      const alert = hlxFeatOn('ddi') && ddiOn() && ddiRes && ddiRes.issues.length > 0;
-      ['contra', 'major', 'moderate', 'minor'].forEach((k) => b.classList.toggle('hlx-ddi-hot-' + k, !!alert && ddiRes.issues[0].lv === k));
-      if (alert) { ddiBlinkOn = !ddiBlinkOn; b.classList.toggle('hlx-ddi-hot', ddiBlinkOn); }
-      else { ddiBlinkOn = false; b.classList.remove('hlx-ddi-hot'); }
-    } catch (err) {}
-  }, HLX_DDI_BLINK_MS);
+  // nút "Kiểm tra tương tác thuốc" đã gộp vào Chống xuất toán BHYT
+  setInterval(() => { try { ['hlx-ddi-btn', 'hlx-ddi-sw', 'hlx-ddi-panel'].forEach((id) => { const b = document.getElementById(id); if (b) b.remove(); }); } catch (err) {} }, 1000);
 
-  hlxDocListen('click', (e) => {
-    if (!hlxFeatOn('ddi') || !ddiOn()) return;
-    const btn = e.target && e.target.closest ? e.target.closest('button') : null;
-    if (!btn || !ddiIsSaveBtn(btn) || !findRxTables().length) return;
-    const res = ddiRun();
-    const c = res.issues.filter((i) => i.lv === 'contra');
-    if (!c.length) return;
-    e.preventDefault();
-    e.stopPropagation();
-    e.stopImmediatePropagation();
-    ddiRes = res;
-    ddiToast('⛔ Không thể lưu: ' + ddiLabel(c[0].x) + ' + ' + ddiLabel(c[0].y) + ' (' + c[0].t + '). Hãy bỏ một trong các thuốc.');
-    ddiOpen = true;
-    ddiRenderPanel();
-    ddiApplyFilter();
-  }, true);
+  const XT_NSAID_FALLBACK = {"g": "ccd", "thuoc": "diclofenac;ibuprofen;meloxicam;piroxicam;tenoxicam;naproxen;ketoprofen;dexketoprofen;indomethacin;indometacin;aceclofenac;mefenamic;ketorolac;lornoxicam;nabumetone;sulindac;etodolac;nimesulide;celecoxib;etoricoxib;parecoxib;valdecoxib;rofecoxib;voltaren;mobic;brufen;nurofen;apranax;celebrex;arcoxia;feldene;toradol;airtal;coxnis;ponstan", "tru": "gel;cream;kem;ointment;patch;spray;xit;lotion;emulgel", "icd": "I20;I25", "muc": "CHAN", "nd": "NSAID làm tăng nguy cơ nhồi máu cơ tim, đột quỵ ở bệnh mạch vành. Cân nhắc paracetamol."};
+  let xtPairHit = false;
+  const xtSplit = (v) => String(v || '').split(/[;,\s]+/).filter(Boolean);
+  function xtRules() {
+    const r = xtLoad().rules;
+    if (r.some((x) => x.g === 'ddi' && x.khoa !== undefined)) return r;
+    // dữ liệu cũ/chưa có: vẫn cảnh báo bằng bộ có sẵn trong script
+    const hadPairs = r.some((x) => x.g === 'ddi');
+    return r.filter((x) => x.g !== 'ddi').concat(hadPairs ? [] : [XT_NSAID_FALLBACK], HLX_DDI_RULES.filter((x) => x.lv === 'contra' || x.lv === 'major').map((x) => ({ g: 'ddi', thuoc: x.a.join(';'), b: x.b.join(';'), t: x.t, adv: x.adv, skip: (x.skipIf || []).join(';'), same: x.same ? 'x' : '', khoa: x.lv === 'contra' ? 'x' : '', nd: x.why })));
+  }
+  function xtPairsById(rules, drugs) {
+    const pr = rules.filter((r) => r.g === 'ddi').map((r) => ({ a: xtSplit(r.thuoc), b: xtSplit(r.b), lv: 'contra', t: r.t || 'Phối hợp chống chỉ định', why: r.nd || '', adv: r.adv || '', skipIf: r.skip ? xtSplit(r.skip) : null, same: !!r.same }));
+    return hlxDdiAnalyze(drugs.map((d, i) => ({ name: d.name, idx: i })), ddiCustomAll(), pr).issues.filter((x) => x.lv === 'contra')
+      .map((x) => ({ g: 'ddi', khoa: rules.some((r) => r.g === 'ddi' && r.khoa && (r.t || 'Phối hợp chống chỉ định') === x.t), i: x.x.idx, j: x.y.idx, muc: 'CHAN', name: x.x.name + ' + ' + x.y.name, why: x.t, nd: x.why + ' ' + x.adv }));
+  }
+  function xtPairs(rules, drugs) {
+    const out = xtPairsById(rules, drugs);
+    const seen = new Set(out.map((p) => Math.min(p.i, p.j) + '|' + Math.max(p.i, p.j)));
+    const terms = (v) => [].concat.apply([], String(v || '').split(';').map((c) => XT_MEMBERS[c.trim()] || (XT_TAG_NAMES[c.trim()] ? [] : [c.trim()]))).filter((t) => t.length > 3);
+    rules.filter((r) => r.g === 'ddi').forEach((r) => {
+      const A = terms(r.thuoc), B = terms(r.b), skip = terms(r.skip);
+      const has = (d, list) => list.some((t) => xtMatch(d.text || d.name, t));
+      if (skip.length && drugs.some((d) => has(d, skip))) return;
+      drugs.forEach((x, i) => { if (!has(x, A)) return; drugs.forEach((y, j) => {
+        const k = Math.min(i, j) + '|' + Math.max(i, j);
+        if (i === j || seen.has(k) || !has(y, B)) return;
+        if (r.same && A.some((t) => B.indexOf(t) >= 0 && has(x, [t]) && has(y, [t]))) return;
+        seen.add(k);
+        out.push({ g: 'ddi', khoa: !!r.khoa, i: i, j: j, muc: 'CHAN', name: x.name + ' + ' + y.name, why: r.t || 'Phối hợp chống chỉ định', nd: [r.nd, r.adv].filter(Boolean).join(' ') });
+      }); });
+    });
+    // mỗi cặp dòng thuốc chỉ báo một lần, ưu tiên cặp chống chỉ định tuyệt đối
+    const best = new Map();
+    out.forEach((p) => { const k = Math.min(p.i, p.j) + '|' + Math.max(p.i, p.j), old = best.get(k); if (!old || (p.khoa && !old.khoa)) best.set(k, p); });
+    return Array.from(best.values());
+  }
+  // ---- bộ tương tác còn lại (FDA + tổng hợp): file riêng trên host
+  function ddiRules() {
+    const mine = xtLoad().rules.filter((r) => r.g === 'ddil');
+    if (mine.length) return mine.map((r) => ({ a: xtSplit(r.thuoc), b: xtSplit(r.b), lv: /nh[ẹe]|minor/i.test(r.lv) ? 'minor' : 'moderate', t: r.t || 'Tương tác', why: r.nd || '', adv: r.adv || '', skipIf: r.skip ? xtSplit(r.skip) : null, same: !!r.same }));
+    return HLX_DDI_RULES.filter((r) => r.lv !== 'contra' && r.lv !== 'major');
+  }
+  // toa chỉ ghi tên biệt dược: bổ sung hoạt chất từ danh mục thuốc bệnh viện
+  let xtBrandMap = null, xtBrandT = -1;
+  function xtEnrich(d) {
+    const c = ddiCatLoad();
+    if (!xtBrandMap || xtBrandT !== c.t + '|' + c.names.length) {
+      xtBrandMap = {}; xtBrandT = c.t + '|' + c.names.length;
+      c.names.forEach((n) => { const k = hlxDdiBrandKey(n); if (k) (xtBrandMap[k] = xtBrandMap[k] || []).push(n); });
+    }
+    const k = hlxDdiBrandKey(d.name), full = xtBrandMap[k] || [];
+    let extra = [].concat.apply([], full.map((n) => ddiCatGenerics(n)));
+    const ids = (ddiCustomAll()[k] || hlxDdiAutoIds(hlxDdiNorm(d.name))).filter((x) => HLX_DDI_ING[x]);
+    ids.forEach((id) => { extra = extra.concat(id, String(HLX_DDI_ING[id][2] || '').split('|')); });
+    const mg = Array.from(new Set(full.map((n) => (n.match(/\d+(?:[.,]\d+)?\s*mg/i) || [''])[0].replace(/\s/g, '')).filter(Boolean)));
+    // mỗi hoạt chất cách nhau bằng " | " để không ghép nhầm
+    d.text = [d.name].concat(Array.from(new Set(extra)), full.length === 1 ? full : [], mg.length === 1 && !/\d\s*mg/i.test(d.name) ? mg : []).join(' | ');
+  }
 
-  setInterval(() => {
-    try {
-      if (!hlxFeatOn('ddi')) {
-        if (ddiOpen) ddiClose();
-        ['hlx-ddi-btn', 'hlx-ddi-sw'].forEach((id) => { const b = document.getElementById(id); if (b) b.remove(); });
-        document.querySelectorAll('button.hlx-ddi-locked').forEach((x) => x.classList.remove('hlx-ddi-locked'));
-        return;
-      }
-      ddiEnsureButton();
-      if (!ddiOn()) { if (ddiRes || ddiOpen) ddiTurnedOffCleanup(); ddiSyncButtons(); return; }
-      ddiRefresh(false);
-      ddiApplyLock();
-      if (ddiOpen) ddiApplyFilter();
-    } catch (err) {}
-  }, 500);
+  function xtLow(drugs, redPairs) {
+    const res = hlxDdiAnalyze(drugs.map((d, i) => ({ name: d.name, idx: i })), ddiCustomAll());
+    const seen = new Set(redPairs.map((p) => p.i + '|' + p.j));
+    const out = [];
+    const add = (x, y, muc, why, nd) => {
+      const k = x.idx + '|' + y.idx;
+      if (seen.has(k) || seen.has(y.idx + '|' + x.idx)) return;
+      seen.add(k); out.push({ g: 'ddit', i: x.idx, j: y.idx, muc: muc, name: x.name + ' + ' + y.name, why: why, nd: nd });
+    };
+    res.issues.forEach((v) => add(v.x, v.y, /trùng|cùng chứa/i.test(v.t) ? 'CANH_BAO' : 'THAP', v.t, [v.why, v.adv].filter(Boolean).join(' ')));
+    // cặp dò từ nhãn FDA chỉ để tra cứu trong popup, không cảnh báo khi kê toa
+    return out;
+  }
+  const XT_TAG_NAMES = {pde5:'Thuốc ức chế PDE5',maoi:'Thuốc ức chế MAO',ssri:'Thuốc SSRI',nsaid:'NSAID',arni:'ARNI (sacubitril/valsartan)',acei:'Thuốc ức chế men chuyển',anticoag:'Thuốc chống đông',doac:'Chống đông đường uống trực tiếp',arb:'Thuốc chẹn thụ thể angiotensin',opioid:'Thuốc opioid',ndhp:'Chẹn kênh canxi non-DHP',statin:'Statin',sulfonylurea:'Sulfonylurea',antiplatelet:'Thuốc chống kết tập tiểu cầu',raas:'Thuốc ức chế hệ RAAS',thiazide:'Lợi tiểu thiazid',fibrate:'Fibrat',penicillin:'Penicillin',kspare:'Lợi tiểu giữ kali',corticoid:'Corticoid',quinolone:'Kháng sinh quinolon',chelator:'Chất tạo phức',ppi:'Thuốc ức chế bơm proton',vka:'Kháng vitamin K',kwasting:'Lợi tiểu mất kali',loop:'Lợi tiểu quai',dhp:'Chẹn kênh canxi DHP',sedhist:'Kháng histamin gây buồn ngủ',neuroleptic:'Thuốc an thần kinh',antihist:'Kháng histamin',musclerelax:'Thuốc giãn cơ',inhcs:'Corticoid hít',progestogen:'Progestogen',adsorbent:'Chất hấp phụ',cephalosporin:'Cephalosporin',macrolide:'Kháng sinh macrolid',mucolytic:'Thuốc long đờm',azole:'Kháng nấm azol'};
+  // nhóm thuốc ghi rõ từng hoạt chất: dùng để phát hiện theo tên và hiển thị ở popup, Excel
+  const XT_MEMBERS = {"anticoag": ["warfarin", "acenocoumarol", "rivaroxaban", "apixaban", "dabigatran", "edoxaban", "heparin", "enoxaparin", "nadroparin", "dalteparin", "tinzaparin", "fondaparinux"], "vka": ["warfarin", "acenocoumarol"], "doac": ["rivaroxaban", "apixaban", "dabigatran", "edoxaban"], "bblocker": ["metoprolol", "bisoprolol", "carvedilol", "atenolol", "propranolol", "nebivolol", "labetalol", "esmolol", "acebutolol"], "ndhp": ["verapamil", "diltiazem"], "dhp": ["amlodipin", "nifedipin", "felodipin", "lercanidipin", "lacidipin", "nicardipin", "cilnidipin", "benidipin"], "acei": ["captopril", "enalapril", "lisinopril", "perindopril", "ramipril", "imidapril", "quinapril", "benazepril", "trandolapril", "zofenopril", "fosinopril"], "arb": ["losartan", "valsartan", "irbesartan", "candesartan", "telmisartan", "olmesartan", "eprosartan", "azilsartan"], "nsaid": ["ibuprofen", "diclofenac", "meloxicam", "piroxicam", "naproxen", "ketoprofen", "ketorolac", "celecoxib", "etoricoxib", "aceclofenac", "loxoprofen", "mefenamic"], "antiplatelet": ["aspirin", "acetylsalicylic", "clopidogrel", "ticagrelor", "prasugrel"], "statin": ["simvastatin", "atorvastatin", "rosuvastatin", "lovastatin", "pravastatin", "fluvastatin", "pitavastatin"], "ppi": ["omeprazol", "esomeprazol", "pantoprazol", "rabeprazol", "lansoprazol", "dexlansoprazol"], "fibrate": ["fenofibrat", "gemfibrozil", "bezafibrat", "ciprofibrat"], "quinolone": ["ciprofloxacin", "levofloxacin", "moxifloxacin", "ofloxacin", "norfloxacin", "sparfloxacin"]};
+  // cùng một cách ghi tên ở popup và Excel
+  const xtName = (c) => XT_MEMBERS[c] ? XT_MEMBERS[c].map(xtCap).join('; ') : XT_TAG_NAMES[c] || xtCap(HLX_DDI_ING[c] ? HLX_DDI_ING[c][0] : c);
+  const xtCodeName = (v) => xtSplit(v).map(xtName).join('; ');
+  let xtCodeMap = null;
+  // đọc lại Excel: nhận cả tên hiển thị lẫn mã hoạt chất
+  function xtToCodes(v) {
+    if (!xtCodeMap) {
+      xtCodeMap = {};
+      Array.from(new Set(Object.keys(HLX_DDI_ING).concat(Object.keys(XT_TAG_NAMES)))).forEach((c) => { xtCodeMap[xtNorm(xtName(c))] = c; xtCodeMap[xtNorm(c)] = c; });
+    }
+    let list = String(v || '').split(/[;,]/).map((x) => x.trim()).filter(Boolean);
+    const found = [];
+    // đủ cả nhóm thì gộp lại thành mã nhóm, còn lại giữ tên từng thuốc
+    Object.keys(XT_MEMBERS).sort((a, b) => XT_MEMBERS[b].length - XT_MEMBERS[a].length).forEach((c) => {
+      const low = list.map((x) => x.toLowerCase());
+      if (XT_MEMBERS[c].every((m) => low.indexOf(m) >= 0)) { found.push(c); list = list.filter((x) => XT_MEMBERS[c].indexOf(x.toLowerCase()) < 0); }
+    });
+    return found.concat(list.map((x) => xtCodeMap[xtNorm(x)] || x.toLowerCase())).join(';');
+  }
+  const xtCap = (v) => String(v).replace(/dưới dạng\s+/gi, '').replace(/(^|[\s,;(\/+])(\p{L})/gu, (m, a, c) => a + c.toLocaleUpperCase('vi'));
+  const XT_VI_KEYS = [
+    [/qt[ -]?(interval|prolong)|torsade/i, 'kéo dài khoảng QT, nguy cơ loạn nhịp'],
+    [/bleed|hemorrhag|anticoagul|INR\b/i, 'tăng nguy cơ chảy máu'],
+    [/serotonin/i, 'nguy cơ hội chứng serotonin'],
+    [/hypoglyc/i, 'nguy cơ hạ đường huyết'],
+    [/hyperglyc|glycemic control/i, 'ảnh hưởng kiểm soát đường huyết'],
+    [/hyperkalem|serum potassium/i, 'nguy cơ tăng kali máu'],
+    [/hypotens|blood pressure/i, 'ảnh hưởng huyết áp'],
+    [/bradycard|heart block|atrioventricular/i, 'nguy cơ chậm nhịp tim'],
+    [/sedat|CNS depress|respiratory depress|drowsi/i, 'tăng an thần, ức chế thần kinh hoặc hô hấp'],
+    [/rhabdomyo|myopath/i, 'nguy cơ tổn thương cơ, tiêu cơ vân'],
+    [/nephrotox|renal (failure|impairment|function)/i, 'nguy cơ ảnh hưởng chức năng thận'],
+    [/hepatotox|liver injury/i, 'nguy cơ độc gan'],
+    [/CYP\s?\w+|metaboli/i, 'thay đổi chuyển hóa, làm tăng hoặc giảm nồng độ thuốc'],
+    [/absorption|chelat|gastric pH|bioavailab/i, 'giảm hoặc thay đổi hấp thu (cân nhắc uống cách giờ)'],
+  ];
+  function xtViFda(t) {
+    const f = XT_VI_KEYS.filter((k) => k[0].test(t)).map((k) => k[1]);
+    return f.length ? 'Nhãn thuốc có nhắc đến: ' + f.join('; ') + '.' : 'Nhãn thuốc có nhắc hai hoạt chất cùng nhau, chưa tự xác định được lý do.';
+  }
+  function xtInteractionSheets(rules) {
+    const head = ['Thuốc / nhóm A', 'Thuốc / nhóm B', 'Mức', 'Lý do không dùng chung', 'Hướng xử trí'];
+    const red = rules.filter((r) => r.g === 'ddi').map((r) => [xtCodeName(r.thuoc), xtCodeName(r.b), r.khoa ? 'Chống chỉ định tuyệt đối' : 'Quan trọng', r.nd || r.t || '', r.adv || ''])
+      .concat(rules.filter((r) => r.g === 'tt').map((r) => [xtCap(r.thuoc), xtCap(r.b), 'Chống chỉ định', r.nd || '', '']));
+    const low = ddiRules().map((r) => [xtCodeName(r.a.join(';')), xtCodeName(r.b.join(';')), r.lv === 'minor' ? 'Nhẹ' : 'Trung bình', r.why || r.t || '', r.adv || '']);
+    const g = ddiGraphLoad();
+    const fda = Object.keys(g.pairs || {}).map((k) => { const x = k.split('|'); return [g.ings[x[0]] || x[0], g.ings[x[1]] || x[1], 'Nhãn FDA (dò từ khóa, cần kiểm tra lại)', xtViFda(g.pairs[k]), g.pairs[k]]; });
+    fda.forEach((r) => { r[0] = xtCap(r[0]); r[1] = xtCap(r[1]); });
+    return [['Không dùng chung', [head].concat(red)], ['Mức thấp', [head].concat(low)], ['Nhãn FDA', [head.slice(0, 3).concat('Lý do (tóm tắt tự động)', 'Nguyên văn nhãn FDA')].concat(fda)]];
+  }
+  // file danh mục + dữ liệu FDA để đưa lên host
+  const XT_CAT_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/danhmuc-tuongtac.json';
+  const XT_CAT_KEY = 'helixfast_xt_cat_sync_v1';
+  let xtCatTried = 0;
+  function xtCatExport() { return { updated: new Date().toISOString(), names: ddiCatLoad().names, graph: ddiGraphLoad(), alias: ddiLoadCustom(), ext: ddiLoadExt() }; }
+  function xtCatFetch(force) {
+    if (ddiCatBusy || typeof GM_xmlhttpRequest !== 'function') return;
+    if (!force && xtCatTried && !xtDue(+hlxStoreGet(XT_CAT_KEY) || 0, xtCatTried)) return;
+    xtCatTried = Date.now();
+    GM_xmlhttpRequest({ method: 'GET', url: XT_CAT_URL + '?t=' + Date.now(), timeout: 30000, onload: (res) => {
+      try {
+        if (res.status !== 200) return;
+        const j = JSON.parse(res.responseText);
+        if (!Array.isArray(j.names)) return;
+        const c = ddiCatLoad(), have = new Set(c.names.map((n) => hlxDoseKey(n)));
+        const added = j.names.filter((n) => typeof n === 'string' && !have.has(hlxDoseKey(n)));
+        if (added.length) ddiCatSave({ t: Date.now(), scan: c.scan || c.t, names: c.names.concat(added) });
+        if (j.graph && j.graph.pairs && j.graph.t > (ddiGraphLoad().t || 0)) { hlxStoreSetRaw(HLX_DDI_GRAPH_KEY, JSON.stringify(j.graph)); ddiGraphCache = null; }
+        if (j.alias) ddiSaveCustom(Object.assign({}, j.alias, ddiLoadCustom()));
+        if (j.ext) ddiSaveExt(Object.assign({}, j.ext, ddiLoadExt()));
+        ddiAliasVer++;
+        hlxStoreSet(XT_CAT_KEY, String(Date.now()));
+      } catch (err) {}
+    } });
+  }
+  function xtStats() {
+    const c = ddiCatLoad(), g = ddiGraphLoad();
+    return { busy: ddiCatBusy, msg: ddiCatMsg, names: c.names.length, scan: c.scan || c.t || 0, ings: Object.keys(g.ings || {}).length, pairs: Object.keys(g.pairs || {}).length };
+  }
+
+  // bộ luật đầy đủ để xuất Excel / JSON: bổ sung mức trung bình, nhẹ nếu dữ liệu chưa có
+  function xtFull(rules) {
+    if (rules.some((r) => r.g === 'ddil')) return rules;
+    return rules.concat(ddiRules().map((r) => ({ g: 'ddil', thuoc: r.a.join(';'), tru: '', b: r.b.join(';'), lv: r.lv === 'minor' ? 'Nhẹ' : 'Trung bình', t: r.t, adv: r.adv || '', skip: (r.skipIf || []).join(';'), same: r.same ? 'x' : '', muc: 'NHAC', nd: r.why || '' })));
+  }
+
+  hlxXtBridge = {
+    full: xtFull,
+    stats: xtStats,
+    scan: () => ddiCatScan(),
+    fda: () => ddiNetBuildRun(),
+    stop: () => { hlxDoseScanStop = true; },
+    sheets: xtInteractionSheets,
+    cap: (v) => xtCap(v),
+    names: xtCodeName,
+    codes: xtToCodes,
+    catExport: xtCatExport,
+    fetchCat: xtCatFetch,
+    reset() { ddiSig = ''; ddiCatStat = null; },
+    check(drugs) {
+      drugs.forEach(xtEnrich);
+      const rules = drugs.length ? xtRules() : [];
+      const pairs = drugs.length ? xtPairs(rules, drugs) : [];
+      xtPairHit = pairs.some((p) => p.khoa); ddiApplyLock();
+      return { rules: rules, pairs: pairs, low: drugs.length ? xtLow(drugs, pairs) : [] };
+    },
+  };
 
   })();
+  // ==== CHỐNG XUẤT TOÁN: luật nằm NGOÀI script (JSON online hoặc Excel tải lên) ====
+  /*XT-PURE-BEGIN*/
+  // sheet, mã nhóm, tên cảnh báo, cột riêng [tiêu đề, khóa]
+  const XT_GROUPS = [
+    ['BE_VIEN', 'be', '✂ Thuốc không được bẻ', []],
+    ['CHI_DINH', 'cd', '📋 Chẩn đoán chưa phù hợp', [['Mã ICD phải có (một trong số)', 'icd']]],
+    ['CHONG_CHI_DINH', 'ccd', '⛔ Chống chỉ định theo bệnh', [['Mã ICD chống chỉ định', 'icd']]],
+    ['TUOI', 'tuoi', '👶 Chống chỉ định theo tuổi', [['Cấm khi dưới (tuổi)', 'tuoi']]],
+    ['LIEU', 'lieu', '⏱ Sai liều dùng', [['Số lần tối đa mỗi ngày', 'lan'], ['Tổng liều tối đa cả đợt (mg)', 'mg']]],
+    ['TUONG_TAC', 'tt', '⚠ Tương tác chống chỉ định', [['Thuốc thứ hai', 'b']]],
+    ['NHAC_NHO', 'nhac', '🧪 Nhắc kiểm tra', []],
+    ['CCD_PHOI_HOP', 'ddi', '⛔ Không được dùng chung', [['Thuốc / nhóm thứ hai', 'b'], ['Tiêu đề', 't'], ['Hướng xử trí', 'adv'], ['Bỏ qua nếu có thuốc', 'skip'], ['Không báo nếu trùng hoạt chất (x)', 'same'], ['Khóa nút Lưu (x)', 'khoa']]],
+    ['TT_THAP', 'ddil', '💊 Tương tác trung bình, nhẹ', [['Thuốc / nhóm thứ hai', 'b'], ['Mức tương tác (Trung bình / Nhẹ)', 'lv'], ['Tiêu đề', 't'], ['Hướng xử trí', 'adv'], ['Bỏ qua nếu có thuốc', 'skip'], ['Không báo nếu trùng hoạt chất (x)', 'same']]],
+  ];
+  const XT_SHEET = { be: 'Không được bẻ', cd: 'Chẩn đoán cần có', ccd: 'Chống chỉ định bệnh', tuoi: 'Theo tuổi', lieu: 'Liều dùng', tt: 'Tương tác 2 thuốc', nhac: 'Nhắc kiểm tra', ddi: 'Cặp cấm tuyệt đối', ddil: 'Tương tác trung bình - nhẹ' };
+  const XT_MUC = { CHAN: 'Đỏ', CANH_BAO: 'Cam', NHAC: 'Xanh' };
+  const xtMuc = (v) => { const t = xtNorm(v).trim(); return t === 'do' || t === 'chan' ? 'CHAN' : t === 'xanh' || t === 'nhac' ? 'NHAC' : 'CANH_BAO'; };
+  // tên sheet trùng tên thẻ trong popup: [tên, mã nhóm, giá trị cố định, điều kiện lọc]
+  const XT_TABS = [
+    ['Chống chỉ định tuyệt đối', 'ddi', { khoa: 'x' }, (r) => !!r.khoa],
+    ['Chống chỉ định', 'tt'],
+    ['Quan trọng', 'ddi', { khoa: '' }, (r) => !r.khoa],
+    ['Trung bình', 'ddil', { lv: 'Trung bình' }, (r) => !/nh[ẹe]|minor/i.test(r.lv)],
+    ['Nhẹ', 'ddil', { lv: 'Nhẹ' }, (r) => /nh[ẹe]|minor/i.test(r.lv)],
+    ['Thuốc không được bẻ', 'be'], ['Chẩn đoán chưa phù hợp', 'cd'], ['Chống chỉ định theo bệnh', 'ccd'],
+    ['Chống chỉ định theo tuổi', 'tuoi'], ['Sai liều dùng', 'lieu'], ['Nhắc kiểm tra', 'nhac'],
+  ];
+  const xtTabGroup = (t) => { const g = XT_GROUPS.find((x) => x[1] === t[1]); return t[2] ? [g[0], g[1], g[2], g[3].filter((c) => !(c[1] in t[2]))] : g; };
+  const xtHead = (g) => [g[1] === 'ddi' || g[1] === 'ddil' ? 'Thuốc / nhóm thứ nhất' : 'Tên thuốc / hoạt chất', 'Loại trừ thuốc'].concat(g[3].map((c) => c[0]), ['Mức cảnh báo (Đỏ / Cam / Xanh)', 'Nội dung cảnh báo']);
+  const xtKeys = (g) => ['thuoc', 'tru'].concat(g[3].map((c) => c[1]), ['muc', 'nd']);
+  const xtNorm = (s) => ' ' + String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  // ";" = hoặc, "+" = phải có đủ
+  function xtMatch(name, expr) {
+    const n = xtNorm(name);
+    return String(expr || '').split(';').some((alt) => {
+      const parts = alt.split('+').map(xtNorm).filter((p) => p.trim());
+      return parts.length > 0 && parts.every((p) => n.indexOf(p.trim().split(' ').pop().length <= 2 ? p : p.slice(0, -1)) !== -1);
+    });
+  }
+  // "E11;I20-I25;K92.2"
+  function xtIcdHit(codes, expr) {
+    const list = String(expr || '').toUpperCase().split(/[;,\s]+/).filter(Boolean);
+    return codes.filter((c) => list.some((t) => {
+      const r = t.split('-');
+      return r.length === 2 ? c.slice(0, r[0].length) >= r[0] && c.slice(0, r[1].length) <= r[1] : c.indexOf(t) === 0;
+    }));
+  }
+  function xtNum(s) {
+    const t = String(s || '').trim().replace(',', '.');
+    if (!t) return 0;
+    const f = t.match(/^(\d+\s+)?(\d+)\/(\d+)$/);
+    if (f) return (f[1] ? +f[1] : 0) + f[2] / f[3];
+    const v = Number(t);
+    return isFinite(v) ? v : 0;
+  }
+  // ctx: { drugs:[{name, doses:[sáng,trưa,chiều,tối], days}], icds:[], history:[], age }
+  function xtCheck(rules, ctx) {
+    const out = [];
+    const hit = (d, r) => xtMatch(d.text || d.name, r.thuoc) && !(r.tru && xtMatch(d.text || d.name, r.tru));
+    rules.filter((r) => r.g !== 'ddi' && r.g !== 'ddil').forEach((r) => ctx.drugs.forEach((d, i) => {
+      if (!hit(d, r)) return;
+      const add = (why, j) => out.push({ g: r.g, i: i, j: j, muc: r.muc || 'CANH_BAO', name: d.name, why: why, nd: r.nd || '', icd: r.icd || '' });
+      const q = d.doses.map(xtNum), times = q.filter((v) => v > 0).length;
+      if (r.g === 'be') { const odd = d.doses.filter((v, k) => q[k] > 0 && Math.abs(q[k] - Math.round(q[k])) > 0.001); if (odd.length) add('Đang cho liều ' + odd.join(', ') + ' (phải bẻ viên)'); }
+      else if (r.g === 'cd') { if (!ctx.icds.length) add((ctx.icdSeen === false ? 'Chưa đọc được ICD (mở tab Khám bệnh). Cần: ' : 'Chưa có mã ICD. Cần: ') + r.icd); else if (!xtIcdHit(ctx.icds, r.icd).length) add('Không có ICD phù hợp. Cần: ' + r.icd); }
+      else if (r.g === 'ccd') { const now = xtIcdHit(ctx.icds, r.icd), old = xtIcdHit(ctx.history, r.icd).filter((c) => now.indexOf(c) < 0); if (now.length || old.length) add((now.length ? 'Chẩn đoán: ' + now.join(', ') : '') + (old.length ? ' Tiền sử: ' + old.join(', ') : '')); }
+      else if (r.g === 'tuoi') { if (ctx.age !== null && ctx.age < +r.tuoi) add('Bệnh nhân ' + ctx.age + ' tuổi (dưới ' + r.tuoi + ')'); }
+      else if (r.g === 'lieu') {
+        if (+r.lan && times > +r.lan) add('Đang uống ' + times + ' lần/ngày, tối đa ' + r.lan);
+        const m = (d.text || d.name).match(/(\d+(?:[.,]\d+)?)\s*mg/i), total = m ? xtNum(m[1]) * q.reduce((a, b) => a + b, 0) * (d.days || 1) : 0;
+        if (+r.mg && total > +r.mg) add('Tổng liều đợt ' + total + ' mg, tối đa ' + r.mg + ' mg');
+      } else if (r.g === 'tt') ctx.drugs.forEach((e, j) => { if (j !== i && xtMatch(e.text || e.name, r.b) && !(r.tru && xtMatch(e.text || e.name, r.tru)) && !out.some((o) => o.g === 'tt' && ((o.i === i && o.j === j) || (o.i === j && o.j === i)))) add('Dùng cùng: ' + e.name, j); });
+      else if (r.g === 'nhac') add('');
+    }));
+    const rank = { CHAN: 0, CANH_BAO: 1, NHAC: 2 };
+    return out.sort((a, b) => rank[a.muc] - rank[b.muc]);
+  }
+  // ---- Excel
+  function xtBuildXlsx(rules) {
+    const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const codes = Array.from(new Set([].concat.apply([], rules.filter((r) => r.g === 'ddi').map((r) => (r.thuoc + ';' + r.b).split(';'))))).filter(Boolean).sort();
+    const guide = [['HƯỚNG DẪN SỬ DỤNG', ''],
+      ['CÁC BƯỚC', ''],
+      ['1', 'Mở sheet đúng nhóm, thêm luật vào dòng trống cuối cùng. Mỗi dòng là một luật.'],
+      ['2', 'Lưu file (.xlsx). Trên HIS: chuột phải → Chống xuất toán → Nạp Excel lên máy này, rồi thử.'],
+      ['3', 'Đúng rồi thì bấm Xuất xuattoan.json và đưa lên GitHub (thư mục helix) để mọi máy dùng chung.'],
+      ['LƯU Ý', 'Không đổi tên sheet, không đổi thứ tự cột, không xóa dòng tiêu đề.'],
+      ['', ''], ['SHEET', 'CẢNH BÁO KHI']]
+      .concat([['Chống chỉ định tuyệt đối', 'Hai thuốc cấm dùng chung (theo mã hoạt chất); khóa nút Lưu lại.'], ['Chống chỉ định', 'Hai thuốc cùng có trong toa (ghi theo tên thuốc).'], ['Quan trọng', 'Hai thuốc không nên dùng chung; hỏi lại khi bấm Lưu.'], ['Trung bình', 'Tương tác cần theo dõi; chỉ nhắc.'], ['Nhẹ', 'Tương tác nhẹ; chỉ nhắc.'], ['Thuốc không được bẻ', 'Liều là số lẻ (0.5, 1/2, 1/3...).'], ['Chẩn đoán chưa phù hợp', 'Toa có thuốc nhưng không có mã ICD nào trong danh sách.'], ['Chống chỉ định theo bệnh', 'ICD hiện tại hoặc tiền sử thuộc chống chỉ định.'], ['Chống chỉ định theo tuổi', 'Bệnh nhân nhỏ hơn số tuổi ghi ở cột.'], ['Sai liều dùng', 'Quá số lần/ngày hoặc quá tổng liều cả đợt.'], ['Nhắc kiểm tra', 'Có thuốc thì nhắc (xét nghiệm...).'], ['Nhãn FDA', 'Chỉ để tra cứu, sửa sheet này không có tác dụng.']])
+      .concat([['', ''], ['CÁCH GHI', ''],
+        ['Tên thuốc', 'Ghi như tên trên toa (biệt dược hoặc hoạt chất), không cần dấu. Dấu ; nghĩa là HOẶC. Dấu + nghĩa là phải có ĐỦ. Ví dụ: amlodipin+valsartan'],
+        ['Loại trừ thuốc', 'Tên chứa từ này thì không cảnh báo. Ví dụ: gel;cream'],
+        ['Mã ICD', 'Cách nhau bằng dấu ; . Ghi E11 là gồm cả E11.4. Khoảng mã dùng dấu - , ví dụ I20-I25'],
+        ['Mức cảnh báo', 'Đỏ = chống chỉ định; Cam = dễ bị xuất toán, cần xem lại; Xanh = nhắc nhở'],
+        ['Tên thuốc / nhóm đang dùng ở các sheet tương tác', codes.map((c) => (typeof hlxXtBridge !== 'undefined' && hlxXtBridge ? hlxXtBridge.names(c) : c)).join('; ')]]);
+    const sheets = [['Hướng dẫn', guide]].concat(XT_TABS.map((t) => {
+      const g = xtTabGroup(t);
+      const br = typeof hlxXtBridge !== 'undefined' && hlxXtBridge, coded = t[1] === 'ddi' || t[1] === 'ddil';
+      const cell = (r, k) => {
+        const v = k === 'muc' ? XT_MUC[r.muc] || 'Cam' : r[k] === undefined ? '' : r[k];
+        if (!br || (k !== 'thuoc' && k !== 'b' && !(coded && k === 'skip'))) return v;
+        return coded ? br.names(v) : br.cap(v);
+      };
+      return [t[0], [xtHead(g)].concat(rules.filter((r) => r.g === t[1] && (!t[3] || t[3](r))).map((r) => xtKeys(g).map((k) => cell(r, k))))];
+    }));
+    // thứ tự sheet giống thứ tự thẻ: Nhãn FDA đứng sau Nhẹ
+    if (typeof hlxXtBridge !== 'undefined' && hlxXtBridge) sheets.splice(6, 0, ['Nhãn FDA', hlxXtBridge.sheets(rules)[2][1]]);
+    const M = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', CT = 'application/vnd.openxmlformats-officedocument.spreadsheetml.', PR = 'http://schemas.openxmlformats.org/package/2006/relationships';
+    const col = (i) => String.fromCharCode(65 + i);
+    const files = [
+      ['[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="' + CT + 'sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="' + CT + 'styles+xml"/>' + sheets.map((s, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="' + CT + 'worksheet+xml"/>').join('') + '</Types>'],
+      ['_rels/.rels', '<Relationships xmlns="' + PR + '"><Relationship Id="rId1" Type="' + R + '/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+      ['xl/workbook.xml', '<workbook xmlns="' + M + '" xmlns:r="' + R + '"><sheets>' + sheets.map((s, i) => '<sheet name="' + s[0] + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>'],
+      ['xl/_rels/workbook.xml.rels', '<Relationships xmlns="' + PR + '">' + sheets.map((s, i) => '<Relationship Id="rId' + (i + 1) + '" Type="' + R + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') + '<Relationship Id="rId99" Type="' + R + '/styles" Target="styles.xml"/></Relationships>'],
+      ['xl/styles.xml', '<styleSheet xmlns="' + M + '"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDBEAFE"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="1" fillId="2" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf></cellXfs></styleSheet>'],
+    ].concat(sheets.map((s, k) => ['xl/worksheets/sheet' + (k + 1) + '.xml', '<worksheet xmlns="' + M + '"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><cols>' + s[1][0].map((h, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + (k ? (i === 0 ? 45 : i === s[1][0].length - 1 ? 75 : 26) : i ? 100 : 28) + '" customWidth="1"/>').join('') + '</cols><sheetData>' + s[1].map((row, y) => '<row r="' + (y + 1) + '">' + row.map((v, x) => '<c r="' + col(x) + (y + 1) + '" s="' + (y === 0 || (!k && (row[0] === 'SHEET' || row[0] === 'CÁCH GHI' || row[0] === 'CÁC BƯỚC')) ? 2 : 1) + '" t="inlineStr"><is><t xml:space="preserve">' + esc(v) + '</t></is></c>').join('') + '</row>').join('') + '</sheetData></worksheet>']));
+    const crc = (b) => { let c = -1; for (let i = 0; i < b.length; i++) { c ^= b[i]; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return (c ^ -1) >>> 0; };
+    const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+    const u16 = (v) => [v & 255, (v >> 8) & 255], u32 = (v) => u16(v & 65535).concat(u16((v >>> 16) & 65535));
+    files.forEach((f) => {
+      const n = enc.encode(f[0]), d = enc.encode(f[1]), c = crc(d);
+      const h = new Uint8Array([80, 75, 3, 4].concat(u16(20), u16(2048), u16(0), u16(0), u16(33), u32(c), u32(d.length), u32(d.length), u16(n.length), u16(0)));
+      cen.push(new Uint8Array([80, 75, 1, 2].concat(u16(20), u16(20), u16(2048), u16(0), u16(0), u16(33), u32(c), u32(d.length), u32(d.length), u16(n.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(off))), n);
+      parts.push(h, n, d); off += h.length + n.length + d.length;
+    });
+    const size = cen.reduce((a, b) => a + b.length, 0);
+    const end = new Uint8Array([80, 75, 5, 6, 0, 0, 0, 0].concat(u16(files.length), u16(files.length), u32(size), u32(off), u16(0)));
+    return new Blob(parts.concat(cen, [end]), { type: CT + 'sheet' });
+  }
+  async function xtReadXlsx(file) {
+    const u = new Uint8Array(await file.arrayBuffer()), v = new DataView(u.buffer), td = new TextDecoder();
+    let e = u.length - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error('Không phải file .xlsx');
+    const zip = {};
+    for (let i = 0, o = v.getUint32(e + 16, true); i < v.getUint16(e + 10, true); i++) {
+      const nl = v.getUint16(o + 28, true), lo = v.getUint32(o + 42, true), at = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true);
+      zip[td.decode(u.subarray(o + 46, o + 46 + nl))] = { m: v.getUint16(o + 10, true), d: u.subarray(at, at + v.getUint32(o + 20, true)) };
+      o += 46 + nl + v.getUint16(o + 30, true) + v.getUint16(o + 32, true);
+    }
+    const read = async (n) => { const f = zip[n]; if (!f) return ''; return f.m ? new Response(new Blob([f.d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : td.decode(f.d); };
+    const un = (t) => t.replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d)).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+    const text = (x) => un((x.match(/<(?:\w+:)?t(?: [^>]*)?>[^<]*</g) || []).map((t) => t.slice(t.indexOf('>') + 1, -1)).join(''));
+    const shared = ((await read('xl/sharedStrings.xml')).match(/<(?:\w+:)?si>[\s\S]*?<\/(?:\w+:)?si>/g) || []).map(text);
+    const attr = (tag, k) => (tag.match(new RegExp('\\s' + k + '="([^"]*)"')) || [])[1];
+    const rels = {}; ((await read('xl/_rels/workbook.xml.rels')).match(/<Relationship [^>]*>/g) || []).forEach((t) => { rels[attr(t, 'Id')] = attr(t, 'Target').replace(/^\/?(xl\/)?/, 'xl/'); });
+    const rules = []; let found = 0;
+    for (const tag of (await read('xl/workbook.xml')).match(/<(?:\w+:)?sheet [^>]*>/g) || []) {
+      const sn = String(attr(tag, 'name')).normalize('NFC'), tab = XT_TABS.find((t) => t[0] === sn);
+      const g = tab ? xtTabGroup(tab) : XT_GROUPS.find((x) => x[0] === sn || XT_SHEET[x[1]] === sn); if (!g) continue;
+      found++;
+      const xml = await read(rels[attr(tag, 'r:id')]);
+      (xml.match(/<(?:\w+:)?row[ >][\s\S]*?<\/(?:\w+:)?row>/g) || []).slice(1).forEach((row) => {
+        const cells = {};
+        (row.match(/<(?:\w+:)?c [^>]*?(?:\/>|>[\s\S]*?<\/(?:\w+:)?c>)/g) || []).forEach((c) => {
+          const open = c.slice(0, c.indexOf('>') + 1), val = (c.match(/<(?:\w+:)?v>([^<]*)</) || [])[1], t = attr(open, 't');
+          cells[(attr(open, 'r') || '').replace(/\d/g, '')] = t === 's' ? shared[+val] : t === 'inlineStr' ? text(c) : un(val || '');
+        });
+        const r = { g: g[1] };
+        xtKeys(g).forEach((k, i) => { r[k] = String(cells[String.fromCharCode(65 + i)] || '').trim(); });
+        r.muc = xtMuc(r.muc);
+        if (tab && tab[2]) Object.assign(r, tab[2]);
+        if ((r.g === 'ddi' || r.g === 'ddil') && typeof hlxXtBridge !== 'undefined' && hlxXtBridge) ['thuoc', 'b', 'skip'].forEach((k) => { if (r[k]) r[k] = hlxXtBridge.codes(r[k]); });
+        if (r.thuoc) rules.push(r);
+      });
+    }
+    if (!found) throw new Error('File không có sheet luật nào (hãy dùng file mẫu)');
+    return rules;
+  }
+  /*XT-PURE-END*/
+  const XT_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/xuattoan.json';
+  const XT_KEY = 'helixfast_xt_data_v1';
+  let xtData = null, xtSig = '', xtHidden = '', xtBusy = false, xtLastTry = 0;
+  function xtLoad() {
+    if (!xtData) { try { xtData = JSON.parse(hlxStoreGet(XT_KEY) || 'null'); } catch (err) {} if (!xtData || !Array.isArray(xtData.rules)) xtData = { rules: [], src: '', t: 0 }; }
+    return xtData;
+  }
+  function xtStore(d) { xtData = d; xtSig = ''; xtHidden = ''; hlxStoreSet(XT_KEY, JSON.stringify(d)); }
+  // tự tải mỗi ngày từ 8:00; lỗi thì 15 phút sau thử lại. HIS đóng lúc 8h thì tải ngay khi mở lại
+  function xtDue(last, tried) {
+    const d = new Date(); d.setHours(8, 0, 0, 0);
+    if (d.getTime() > Date.now()) d.setDate(d.getDate() - 1);
+    return (last || 0) < d.getTime() && Date.now() - (tried || 0) >= 900000;
+  }
+  function xtFetch(force) {
+    const cur = xtLoad();
+    if (xtBusy || (!force && xtLastTry && !xtDue(cur.t, xtLastTry))) return Promise.resolve('');
+    xtBusy = true; xtLastTry = Date.now();
+    return new Promise((resolve) => {
+      const done = (m) => { xtBusy = false; resolve(m); };
+      const ok = (status, body) => {
+        try {
+          if (status !== 200) throw new Error('mã ' + status);
+          const j = JSON.parse(body); if (!Array.isArray(j.rules) || !j.rules.length) throw new Error('file không có luật');
+          xtStore({ rules: j.rules, src: 'online', t: Date.now() }); done('Đã cập nhật ' + j.rules.length + ' luật từ máy chủ.');
+        } catch (e) { done('Chưa lấy được dữ liệu online (' + e.message + '), vẫn dùng bản đang lưu.'); }
+      };
+      const url = XT_URL + '?t=' + Date.now();
+      if (typeof GM_xmlhttpRequest === 'function') GM_xmlhttpRequest({ method: 'GET', url: url, timeout: 15000, onload: (r) => ok(r.status, r.responseText), onerror: () => ok(0, ''), ontimeout: () => ok(0, '') });
+      else fetch(url).then((r) => r.text().then((b) => ok(r.status, b))).catch(() => ok(0, ''));
+    });
+  }
+  let xtIcdMemo = { key: '', icds: [] };
+  // "34 tuổi (NS: 01/08/1992)" ở đầu hồ sơ
+  function xtPatient() {
+    const spans = document.querySelectorAll('span');
+    for (let i = 0; i < spans.length; i++) {
+      const t = spans[i].textContent.replace(/\s+/g, ' ').trim();
+      const m = t.length < 60 && t.match(/^(\d+)\s*(tuổi|tháng)[^()]*\(NS:\s*([\d/]+)\)/i);
+      if (!m || !hlxIsVisible(spans[i])) continue;
+      return { age: /tháng/i.test(m[2]) ? Math.floor(m[1] / 12) : +m[1], key: spans[i].parentElement.textContent.replace(/\s+/g, ' ').trim() };
+    }
+    return { age: null, key: '' };
+  }
+  function xtContext() {
+    const drugs = [];
+    findRxTables().forEach((t) => {
+      const tb = t.querySelector('tbody'); if (!tb) return;
+      const heads = Array.from(t.querySelectorAll('thead th')).map((h) => h.textContent.replace(/\s+/g, ' ').trim());
+      const val = (row, label) => { const c = row.cells[heads.indexOf(label)]; if (!c) return ''; const inp = c.querySelector('input:not([type="checkbox"])'); return String(inp ? inp.value : c.textContent).trim(); };
+      getRxRows(tb).forEach((row) => {
+        const nc = rxNameCell(row), name = nc ? nc.textContent.replace(/\s+/g, ' ').trim() : '';
+        if (name) drugs.push({ name: name, row: row, doses: ['Sáng', 'Trưa', 'Chiều', 'Tối'].map((l) => val(row, l)), days: xtNum(val(row, 'Số ngày')) });
+      });
+    });
+    const head = xtPatient();
+    let icds = [];
+    const inTab = document.querySelectorAll('#examination app-icd-selector');
+    const sels = inTab.length ? inTab : document.querySelectorAll('app-icd-selector');
+    sels.forEach((s) => {
+      s.querySelectorAll('.icd-search-container .ng-value').forEach((x) => { const m = x.textContent.toUpperCase().match(/[A-Z]\d{2}(\.\d+)?/); if (m && icds.indexOf(m[0]) < 0) icds.push(m[0]); });
+    });
+    // tab Khám bệnh chưa dựng trong trang: dùng mã đã đọc của đúng bệnh nhân này
+    let icdSeen = sels.length > 0;
+    if (icdSeen) xtIcdMemo = { key: head.key, icds: icds };
+    else if (head.key && xtIcdMemo.key === head.key) { icds = xtIcdMemo.icds; icdSeen = true; }
+    let history = [];
+    document.querySelectorAll('td, th, label, span, div').forEach((el) => {
+      if (el.childElementCount > 1 || !/^(Bệnh sử|Tiền sử( bệnh)?)$/.test(el.textContent.trim())) return;
+      const nx = el.nextElementSibling || (el.parentElement && el.parentElement.nextElementSibling);
+      if (nx && hlxIsVisible(nx)) history = history.concat(nx.textContent.toUpperCase().match(/\b[A-Z]\d{2}(\.\d+)?/g) || []);
+    });
+    let age = head.age;
+    if (age === null) { const x = exGetAge(); age = typeof x === 'number' ? x : null; }
+    return { drugs: drugs, icds: icds, icdSeen: icdSeen, history: history, age: age };
+  }
+  function xtEl(tag, css, text, onclick) { const e = document.createElement(tag); if (css) e.style.cssText = css; if (text !== undefined) e.textContent = text; if (onclick) { e.type = 'button'; e.onclick = onclick; } return e; }
+  const XT_BTN = 'margin:4px 6px 0 0;padding:4px 10px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer;font-size:12px';
+  function xtRemoveDrug(row) {
+    const name = (rxNameCell(row) || row).textContent.trim();
+    if (!confirm('Xóa thuốc này khỏi toa?\n' + name)) return;
+    const tbl = row.closest('p-table') || document;
+    // chỉ tích đúng dòng này, bỏ tích các dòng khác trước khi bấm Xóa
+    Array.from(row.parentElement.children).forEach((r) => {
+      const c = r.cells[0], on = c && c.querySelector('.p-checkbox-checked, input[type="checkbox"]:checked');
+      if (c && !!on !== (r === row)) { const b = c.querySelector('.p-checkbox-box') || c.querySelector('input[type="checkbox"]'); if (b) b.click(); }
+    });
+    setTimeout(() => {
+      const del = Array.from(tbl.querySelectorAll('.p-datatable-footer button')).find((b) => b.textContent.trim() === 'Xóa');
+      if (del && !del.disabled) del.click(); else alert('Đã tích chọn thuốc, vui lòng bấm nút Xóa ở cuối bảng.');
+    }, 300);
+  }
+  const XT_CSS = '#hlx-xt-warn{position:fixed;right:14px;bottom:14px;width:420px;max-width:94vw;max-height:66vh;display:flex;flex-direction:column;z-index:100000;background:#fff;color:#0f172a;border-radius:14px;overflow:hidden;box-shadow:0 18px 50px rgba(15,23,42,.28),0 0 0 1px rgba(15,23,42,.08);font:13px/1.45 system-ui,Segoe UI,sans-serif}' +
+    '#hlx-xt-warn .hd{display:flex;align-items:center;gap:8px;padding:11px 14px;background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff}' +
+    '#hlx-xt-warn .hd b{flex:1;font-size:14px}#hlx-xt-warn .n{font-size:11px;font-weight:700;border-radius:99px;padding:1px 8px;color:#fff}' +
+    '#hlx-xt-warn .hd button{border:0;border-radius:7px;background:rgba(255,255,255,.18);color:#fff;padding:3px 10px;cursor:pointer}' +
+    '#hlx-xt-warn .bd{overflow:auto;padding:10px;background:#f1f5f9}' +
+    '#hlx-xt-warn .cd{background:#fff;border:1px solid #e2e8f0;border-left:4px solid var(--c);border-radius:10px;padding:9px 11px;margin-bottom:8px}' +
+    '#hlx-xt-warn .tg{display:inline-block;font-size:11px;font-weight:700;color:var(--c);background:var(--b);border-radius:99px;padding:2px 9px;margin-bottom:5px}' +
+    '#hlx-xt-warn .nm{font-weight:700;font-size:13.5px}#hlx-xt-warn .wy{color:var(--c);font-weight:600;margin-top:2px}#hlx-xt-warn .nd{color:#64748b;font-size:12px;margin-top:3px}' +
+    '#hlx-xt-warn .ac{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}' +
+    '#hlx-xt-warn .ac button{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:8px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer}' +
+    '#hlx-xt-warn .ac button.p{background:#2563eb;border-color:#2563eb;color:#fff}#hlx-xt-warn .ac button.d{color:#dc2626;border-color:#fecaca;background:#fef2f2}' +
+    '#hlx-xt-warn .ac button:hover,#hlx-xt-warn .hd button:hover{filter:brightness(.93)}';
+  // ô ICD trống đầu tiên; đầy hết thì Enter ở ô cuối để thêm dòng rồi đưa trỏ vào ô mới
+  function xtIcdBoxes() {
+    const root = document.querySelector('#examination app-icd-selector') || Array.from(document.querySelectorAll('app-icd-selector')).find((x) => hlxIsVisible(x));
+    return root ? Array.from(root.querySelectorAll('.icd-search-container ng-select')).filter((n) => !n.classList.contains('ng-select-disabled') && !(n.querySelector('input') || {}).disabled) : [];
+  }
+  function xtFocusBox(box) {
+    const inp = box.querySelector('input'); if (!inp) return;
+    box.scrollIntoView({ block: 'center' });
+    inp.focus();
+  }
+  function xtFocusIcd() {
+    const boxes = xtIcdBoxes();
+    if (!boxes.length) { focusIcdInput(); return; }
+    const empty = boxes.find((n) => !n.querySelector('.ng-value'));
+    if (empty) { xtFocusBox(empty); return; }
+    const last = boxes[boxes.length - 1], inp = last.querySelector('input');
+    xtFocusBox(last);
+    ['keydown', 'keyup'].forEach((type) => {
+      const ev = new KeyboardEvent(type, { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true });
+      Object.defineProperty(ev, 'keyCode', { get: () => 13 }); Object.defineProperty(ev, 'which', { get: () => 13 });
+      inp.dispatchEvent(ev);
+    });
+    const next = (tries) => setTimeout(() => {
+      const fresh = xtIcdBoxes().find((n) => !n.querySelector('.ng-value'));
+      if (fresh) { xtFocusBox(fresh); return; }
+      // Enter không thêm dòng: bấm nút "+" của khung ICD
+      if (tries === 2) { const root = last.closest('app-icd-selector'), plus = root && root.querySelector('button .fa-plus'); if (plus) plus.closest('button').click(); }
+      if (tries > 0) next(tries - 1);
+    }, 250);
+    next(4);
+  }
+  // bác sĩ bấm chọn mã nào thì điền đúng mã đó vào ô ICD trống
+  function xtAddIcd(code) {
+    const tab = Array.from(document.querySelectorAll('a[href="#examination"]')).find((x) => hlxIsVisible(x));
+    if (tab) tab.click();
+    const esc = code.replace('.', '\\.'), re = new RegExp('(^|[^A-Z0-9])' + esc + '(?![0-9.])', 'i');
+    const emptyFocused = () => { const a = document.activeElement, box = a && a.closest && a.closest('.icd-search-container'); return box && !box.querySelector('.ng-value') ? a : null; };
+    const pick = (inp, tries) => setTimeout(() => {
+      const panel = document.querySelector('.ng-dropdown-panel');
+      const opt = panel && Array.from(panel.querySelectorAll('.ng-option:not(.ng-option-disabled)')).find((o) => re.test(o.textContent.trim()));
+      if (opt && inp.value.toUpperCase() === code) { opt.click(); return; }
+      if (tries > 0) pick(inp, tries - 1);
+      else alert('Chưa chọn được mã ' + code + ' tự động. Mã đã gõ sẵn vào ô, vui lòng chọn trong danh sách.');
+    }, 150);
+    const type = (tries) => setTimeout(() => {
+      const inp = emptyFocused();
+      if (!inp) { if (tries > 0) type(tries - 1); return; }
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(inp, code);
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      pick(inp, 20);
+    }, 200);
+    setTimeout(() => { xtFocusIcd(); type(10); }, 300);
+  }
+  function xtOpenExamTab() {
+    const a = Array.from(document.querySelectorAll('a[href="#examination"]')).find((x) => hlxIsVisible(x));
+    if (a) a.click();
+    setTimeout(xtFocusIcd, 300);
+  }
+  // tích/bỏ tích ô chọn của một dòng thuốc, rồi người dùng bấm "Xóa" ở cuối bảng
+  function xtRowChecked(row) { return !!(row.cells[0] && row.cells[0].querySelector('.p-checkbox-checked, .p-highlight, input[type="checkbox"]:checked')); }
+  function xtSelectRow(row) {
+    const c = row.cells[0], b = c && (c.querySelector('.p-checkbox-box') || c.querySelector('input[type="checkbox"]'));
+    if (b) b.click();
+    row.scrollIntoView({ block: 'center' });
+  }
+  // không che bảng tương tác thuốc đang mở
+  function xtPlace() {
+    const p = document.getElementById('hlx-xt-warn'); if (!p) return;
+    const d = document.getElementById('hlx-ddi-panel');
+    p.style.right = d && hlxIsVisible(d) ? Math.min(d.offsetWidth + 34, Math.max(14, window.innerWidth - p.offsetWidth - 14)) + 'px' : '14px';
+  }
+  function xtRender(list, ctx) {
+    let p = document.getElementById('hlx-xt-warn');
+    if (p) p.remove();
+    if (!list.length) return;
+    if (!document.getElementById('hlx-xt-css')) { const st = document.createElement('style'); st.id = 'hlx-xt-css'; st.textContent = XT_CSS; document.head.appendChild(st); }
+    const COL = { CHAN: ['#dc2626', '#fef2f2', 'Nghiêm trọng'], CANH_BAO: ['#d97706', '#fffbeb', 'Cần xem lại'], NHAC: ['#2563eb', '#eff6ff', 'Nhắc nhở'], THAP: ['#64748b', '#f1f5f9', 'Tham khảo'] };
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    const btn = (text, fn, cls) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
+    p = el('div'); p.id = 'hlx-xt-warn';
+    const hd = el('div', 'hd'); hd.appendChild(el('b', '', '🛡 Chống xuất toán BHYT'));
+    Object.keys(COL).forEach((k) => { const n = list.filter((w) => (COL[w.muc] ? w.muc : 'CANH_BAO') === k).length; if (n) { const c = el('span', 'n', n + ' ' + COL[k][2].toLowerCase()); c.style.background = COL[k][0]; hd.appendChild(c); } });
+    hd.appendChild(btn('Ẩn', () => { xtHidden = xtSig; p.remove(); }));
+    const bd = el('div', 'bd');
+    list.forEach((w) => {
+      const col = COL[w.muc] || COL.CANH_BAO, c = el('div', 'cd');
+      c.style.setProperty('--c', col[0]); c.style.setProperty('--b', col[1]);
+      const g = XT_GROUPS.find((x) => x[1] === w.g) || [0, 0, 'ℹ Tương tác cần lưu ý'];
+      c.append(el('span', 'tg', w.g === 'ddi' ? (w.khoa ? '⛔ Chống chỉ định tuyệt đối' : '🔶 Quan trọng') : w.g === 'tt' ? '⚠ Chống chỉ định' : g[2]), el('div', 'nm', w.name));
+      if (w.why) c.appendChild(el('div', 'wy', w.why));
+      if (w.nd) c.appendChild(el('div', 'nd', w.nd));
+      const ac = el('div', 'ac');
+      [w.i].concat(w.j === undefined ? [] : [w.j]).forEach((i) => {
+        const row = ctx.drugs[i].row;
+        const label = () => (xtRowChecked(row) ? '✓ Đã chọn dòng ' + (i + 1) : 'Chọn dòng ' + (i + 1) + ' để xóa');
+        const b = btn(label(), () => { xtSelectRow(row); setTimeout(() => { b.textContent = label(); xtFoot(ctx); }, 200); }, 'd');
+        if (w.g !== 'nhac') ac.appendChild(b);
+      });
+      if (w.g === 'cd' || w.g === 'ccd') ac.appendChild(btn('Sửa chẩn đoán', xtOpenExamTab, 'p'));
+      if (w.g === 'cd') {
+        const codes = String(w.icd).toUpperCase().split(/[;,\s]+/).filter((x) => /^[A-Z]\d{2}(\.\d+)?$/.test(x)).slice(0, 3);
+        codes.forEach((code) => { const b = btn('+ ' + code, () => xtAddIcd(code)); b.title = 'Điền ' + code + ' vào chẩn đoán. Chỉ dùng khi bệnh nhân thực sự có bệnh này.'; ac.appendChild(b); });
+        if (codes.length) c.appendChild(el('div', 'nd', 'Chỉ thêm mã khi đúng với tình trạng bệnh nhân; nếu không, hãy xóa thuốc.'));
+      }
+      c.appendChild(ac); bd.appendChild(c);
+    });
+    const ft = el('div', 'ft'), bDel = btn('', () => xtDeleteChecked(ctx));
+    ft.style.cssText = 'display:none;padding:9px 10px;background:#fff;border-top:1px solid #e2e8f0';
+    bDel.style.cssText = 'width:100%;border:0;border-radius:9px;background:#dc2626;color:#fff;font-weight:700;padding:8px;cursor:pointer';
+    ft.appendChild(bDel);
+    p.append(hd, bd, ft); document.body.appendChild(p); xtPlace();
+  }
+  // hiện nút xóa khi đã có dòng được chọn
+  function xtFoot(ctx) {
+    const p = document.getElementById('hlx-xt-warn'), ft = p && p.querySelector('.ft');
+    if (!ft || !ctx) return;
+    const n = ctx.drugs.filter((d) => d.row.isConnected && xtRowChecked(d.row)).length;
+    ft.style.display = n ? '' : 'none';
+    ft.firstChild.textContent = '🗑 Xóa ' + n + ' thuốc đã chọn';
+  }
+  function xtDeleteChecked(ctx) {
+    const d = ctx.drugs.find((x) => x.row.isConnected && xtRowChecked(x.row));
+    if (!d) return;
+    const find = (root) => Array.from(root.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Xóa' && !b.disabled && hlxIsVisible(b));
+    let node = d.row.closest('p-table'), del = null;
+    while (node && !del && node !== document.body) { del = find(node); node = node.parentElement; }
+    if (del) del.click(); else alert('Vui lòng bấm nút Xóa ở cuối bảng thuốc.');
+    setTimeout(xtTick, 500);
+  }
+  // nút "Kiểm tra tương tác thuốc" cạnh Thang YHCT / Theo đợt
+  function xtButton(pairs, drugs) {
+    let b = document.getElementById('hlx-xt-btn');
+    const cbs = Array.from(document.querySelectorAll('p-checkbox')).filter((c) => /Theo đợt|Thang YHCT/.test(c.textContent || ''));
+    const after = cbs[cbs.length - 1];
+    if (pairs === null || !after) { if (b) b.remove(); return; }
+    if (!b) {
+      b = xtEl('button', '', '', () => { xtHidden = ''; xtSig = ''; xtTick(); });
+      b.id = 'hlx-xt-btn';
+    }
+    if (b.previousElementSibling !== after) after.parentNode.insertBefore(b, after.nextSibling);
+    const text = !drugs ? '💊 Kiểm tra tương tác thuốc' : pairs ? '💊 Kiểm tra tương tác thuốc (' + pairs + ' cặp)' : '✓ Hiện tại không có cặp tương tác';
+    if (b.textContent === text) return;
+    const c = !drugs ? ['#cbd5e1', '#fff', '#334155'] : pairs ? ['#fecaca', '#fef2f2', '#b91c1c'] : ['#bbf7d0', '#f0fdf4', '#166534'];
+    b.textContent = text;
+    b.style.cssText = 'margin-left:12px;padding:5px 14px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;border:1px solid ' + c[0] + ';background:' + c[1] + ';color:' + c[2];
+  }
+  // cặp đã bị khóa Lưu thì không hiện thêm thẻ thứ hai từ QĐ 5948
+  const xtNoDup = (list, pairs) => list.filter((w) => w.g !== 'tt' || !pairs.some((p) => p.khoa && ((p.i === w.i && p.j === w.j) || (p.i === w.j && p.j === w.i))));
+  function xtTick() {
+    try {
+      xtPlace();
+      const off = !hlxBaseEnabled() || !hlxGetLicenseStatus().valid;
+      if (!off) { xtFetch(false); hlxXtBridge.fetchCat(false); }
+      xtProgress();
+      const ctx = off || !findRxTables().length ? null : xtContext();
+      const found = hlxXtBridge.check(ctx ? ctx.drugs : []);
+      const list = ctx && ctx.drugs.length ? found.pairs.concat(xtNoDup(xtCheck(found.rules, ctx), found.pairs), found.low) : [];
+      const sig = list.length ? list.map((w) => w.g + w.i + w.name + w.why + w.nd).join('|') + '#' + ctx.drugs.map((x) => x.name).join('|') : '';
+      xtButton(off || !findRxTables().length ? null : list.filter((w) => w.g === 'ddi' || w.g === 'ddit' || w.g === 'tt').length, ctx ? ctx.drugs.length : 0);
+      xtFoot(ctx);
+      if (sig === xtSig && (!sig || sig === xtHidden || document.getElementById('hlx-xt-warn'))) return;
+      xtSig = sig;
+      if (!sig || sig !== xtHidden) xtRender(list, ctx);
+      xtFoot(ctx);
+    } catch (err) {}
+  }
+  setInterval(xtTick, 1000);
+  // hỏi lại khi bấm "Lưu lại" mà toa còn cảnh báo
+  document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (!btn || btn.textContent.replace(/\s+/g, ' ').trim() !== 'Lưu lại' || btn.closest('.p-dialog')) return;
+    try {
+      if (!hlxBaseEnabled() || !hlxGetLicenseStatus().valid || !findRxTables().length) return;
+      const ctx = xtContext(); if (!ctx.drugs.length) return;
+      const found = hlxXtBridge.check(ctx.drugs);
+      const list = found.pairs.concat(xtNoDup(xtCheck(found.rules, ctx), found.pairs)).filter((w) => w.muc !== 'NHAC');
+      if (!list.length) return;
+      const lines = list.slice(0, 8).map((w, i) => (i + 1) + '. ' + w.name + ': ' + w.why);
+      if (list.length > 8) lines.push('... và ' + (list.length - 8) + ' cảnh báo khác');
+      if (confirm('🛡 CHỐNG XUẤT TOÁN: còn ' + list.length + ' cảnh báo\n\n' + lines.join('\n') + '\n\nOK = vẫn lưu · Hủy = quay lại sửa toa')) return;
+      xtHidden = ''; xtSig = '';
+      e.preventDefault(); e.stopImmediatePropagation();
+    } catch (err) {}
+  }, true);
+  // tiến trình dò danh mục / tải FDA
+  function xtProgress() {
+    const st = hlxXtBridge.stats();
+    let p = document.getElementById('hlx-xt-prog');
+    if (!st.busy) { if (p) p.remove(); return; }
+    if (!p) {
+      p = xtEl('div', 'position:fixed;left:14px;bottom:14px;z-index:100002;max-width:420px;background:#1e3a8a;color:#fff;border-radius:10px;padding:10px 14px;font:13px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3)');
+      p.id = 'hlx-xt-prog';
+      p.append(xtEl('div', ''), xtEl('button', XT_BTN, '⏹ Dừng', () => hlxXtBridge.stop()));
+      document.body.appendChild(p);
+    }
+    p.firstChild.textContent = st.msg || 'Đang xử lý...';
+  }
+  // ---- bảng xem nội dung tương tác theo mức độ
+  const XT_LV = [['Chống chỉ định tuyệt đối', '#b91c1c'], ['Chống chỉ định', '#dc2626'], ['Quan trọng', '#ea580c'], ['Trung bình', '#ca8a04'], ['Nhẹ', '#2563eb'], ['Nhãn FDA', '#64748b']];
+  function xtOpenInteractions() {
+    const old = document.getElementById('hlx-xt-ia'); if (old) old.remove();
+    const rules = xtLoad().rules;
+    const sheets = hlxXtBridge.sheets(rules.some((r) => r.g === 'ddi') ? rules : []);
+    const groups = XT_GROUPS.filter((g) => ['be', 'cd', 'ccd', 'tuoi', 'lieu', 'nhac'].indexOf(g[1]) >= 0);
+    const tabList = [['Tất cả', '#0f172a']].concat(XT_LV, groups.map((g) => [g[2], '#1e3a8a']));
+    const inTab = (r, name) => name === 'Tất cả' || lvOf(r) === name;
+    const all = [].concat.apply([], sheets.map((s) => s[1].slice(1))).concat([].concat.apply([], groups.map((g) => rules.filter((r) => r.g === g[1]).map((r) => {
+      const extra = [r.icd ? 'Mã ICD: ' + r.icd : '', r.tuoi ? 'Dưới ' + r.tuoi + ' tuổi' : '', r.lan ? 'Tối đa ' + r.lan + ' lần/ngày' : '', r.mg ? 'Tối đa ' + r.mg + ' mg/đợt' : ''].filter(Boolean).join(' · ');
+      return [hlxXtBridge.cap(r.thuoc.replace(/;\s*/g, '; ')), '', g[2], r.nd, extra];
+    }))));
+    const lvOf = (r) => (r[2].indexOf('Nhãn FDA') === 0 ? 'Nhãn FDA' : r[2]);
+    const el = (tag, css, text) => xtEl(tag, css, text);
+    const bg = el('div', 'position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:100002;display:flex;align-items:center;justify-content:center;font:13px/1.5 system-ui,Segoe UI,sans-serif;color:#0f172a'); bg.id = 'hlx-xt-ia';
+    const box = el('div', 'width:860px;max-width:96vw;height:90vh;display:flex;flex-direction:column;background:#f1f5f9;border-radius:16px;overflow:hidden;box-shadow:0 24px 70px rgba(15,23,42,.45)');
+    const hd = el('div', 'display:flex;align-items:center;gap:10px;padding:13px 18px;background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff');
+    hd.append(el('b', 'flex:1;font-size:16px', '📖 Nội dung bộ luật & tương tác thuốc'),
+      xtEl('button', XT_BTN + ';margin:0;font-weight:700', '⬇ Xuất Excel', () => xtSave(xtBuildXlsx(hlxXtBridge.full(xtLoad().rules)), 'xuat-toan-luat.xlsx')),
+      xtEl('button', 'border:0;border-radius:8px;background:rgba(255,255,255,.18);color:#fff;padding:5px 11px;cursor:pointer', '✕', () => bg.remove()));
+    const bar = el('div', 'padding:10px 14px;background:#fff;border-bottom:1px solid #e2e8f0');
+    const tabs = el('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px');
+    const q = el('input', 'width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:9px;padding:7px 11px;font:13px system-ui'); q.placeholder = 'Tìm theo tên thuốc hoặc lý do...';
+    const bd = el('div', 'flex:1;overflow:auto;padding:12px 14px');
+    let cur = 'Tất cả';
+    const draw = () => {
+      tabs.textContent = ''; bd.textContent = '';
+      const k = xtNorm(q.value).trim(), hit = all.filter((r) => !k || xtNorm(r.join(' ')).indexOf(k) !== -1);
+      tabList.forEach((l) => {
+        const on = l[0] === cur, n = hit.filter((r) => inTab(r, l[0])).length;
+        tabs.appendChild(xtEl('button', 'border:1px solid ' + l[1] + ';border-radius:99px;padding:4px 12px;font-weight:700;font-size:12px;cursor:pointer;background:' + (on ? l[1] : '#fff') + ';color:' + (on ? '#fff' : l[1]), l[0] + ' (' + n + ')', () => { cur = l[0]; draw(); }));
+      });
+      const color = tabList.find((l) => l[0] === cur)[1], rows = hit.filter((r) => inTab(r, cur)).sort((a, b) => a[0].localeCompare(b[0], 'vi'));
+      if (cur === 'Nhãn FDA' && rows.length) bd.appendChild(el('div', 'background:#fffbeb;border:1px solid #fde68a;border-radius:9px;padding:8px 11px;margin-bottom:8px', 'Phần này do máy dò từ khóa trên nhãn thuốc tiếng Anh, lý do tiếng Việt chỉ là gợi ý. Cần đối chiếu nguyên văn trước khi dùng.'));
+      rows.slice(0, 200).forEach((r) => {
+        const lv = lvOf(r), color = (tabList.find((l) => l[0] === lv) || tabList[0])[1], isFda = lv === 'Nhãn FDA';
+        const c = el('div', 'background:#fff;border:1px solid #e2e8f0;border-left:4px solid ' + color + ';border-radius:10px;padding:10px 13px;margin-bottom:8px');
+        const t = el('div', 'font-weight:700;font-size:14px'); if (cur === 'Tất cả') c.appendChild(el('div', 'font-size:11px;font-weight:700;color:' + color, lv)); t.append(el('span', '', r[0])); if (r[1]) t.append(el('span', 'color:' + color + ';margin:0 8px', '✕'), el('span', '', r[1]));
+        c.append(t, el('div', 'margin-top:4px', (r[3] || 'Chưa ghi lý do')));
+        if (r[4] && !isFda) c.appendChild(el('div', 'margin-top:3px;color:#166534', (r[1] ? 'Xử trí: ' : '') + r[4]));
+        if (r[4] && isFda) { const d = el('details', 'margin-top:4px;color:#64748b;font-size:12px'); d.append(el('summary', 'cursor:pointer', 'Nguyên văn tiếng Anh'), el('div', '', r[4])); c.appendChild(d); }
+        bd.appendChild(c);
+      });
+      if (!rows.length) bd.appendChild(el('div', 'text-align:center;color:#64748b;padding:30px', 'Không có cặp nào.'));
+      if (rows.length > 200) bd.appendChild(el('div', 'text-align:center;color:#64748b', 'Đang hiện 200/' + rows.length + ' cặp, hãy gõ tìm để lọc.'));
+    };
+    q.oninput = draw;
+    bar.append(tabs, q); box.append(hd, bar, bd); bg.appendChild(box); document.body.appendChild(bg); draw();
+  }
+  function xtSave(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+  function ddiSigReset() { if (hlxXtBridge) hlxXtBridge.reset(); }
+  const XT_PCSS = '#hlx-xt-panel{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:100001;display:flex;align-items:center;justify-content:center;font:13px/1.45 system-ui,Segoe UI,sans-serif;color:#0f172a}' +
+    '#hlx-xt-panel .bx{width:600px;max-width:94vw;max-height:92vh;display:flex;flex-direction:column;background:#f1f5f9;border-radius:16px;overflow:hidden;box-shadow:0 24px 70px rgba(15,23,42,.4)}' +
+    '#hlx-xt-panel .hd{display:flex;align-items:center;gap:10px;padding:14px 18px;background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff}#hlx-xt-panel .hd div{flex:1}#hlx-xt-panel .hd b{display:block;font-size:16px}#hlx-xt-panel .hd small{opacity:.85}' +
+    '#hlx-xt-panel button{font:600 12.5px system-ui,Segoe UI,sans-serif;border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:9px;padding:8px 13px;cursor:pointer}#hlx-xt-panel button:hover{filter:brightness(.95)}' +
+    '#hlx-xt-panel .hd button{border:0;background:rgba(255,255,255,.18);color:#fff;font-size:15px;padding:5px 11px}#hlx-xt-panel button.p{background:#2563eb;border-color:#2563eb;color:#fff}' +
+    '#hlx-xt-panel .bd{overflow:auto;padding:14px}#hlx-xt-panel .cd{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;margin-bottom:10px}#hlx-xt-panel h4{margin:0 0 8px;font-size:13px;color:#1e3a8a}' +
+    '#hlx-xt-panel .st{display:flex;align-items:center;gap:10px}#hlx-xt-panel .st span{flex:1}#hlx-xt-panel .dot{flex:0 0 10px;height:10px;border-radius:99px}' +
+    '#hlx-xt-panel .gr{display:grid;grid-template-columns:1fr 1fr;gap:6px}#hlx-xt-panel .tl{display:flex;justify-content:space-between;gap:8px;background:#f8fafc;border-radius:8px;padding:6px 10px}#hlx-xt-panel .tl b{color:#1e3a8a}' +
+    '#hlx-xt-panel .ac{display:flex;flex-wrap:wrap;gap:8px}#hlx-xt-panel .nt{border-radius:10px;padding:9px 12px;margin-bottom:10px;background:#eff6ff;border:1px solid #bfdbfe}#hlx-xt-panel .nt.w{background:#fffbeb;border-color:#fde68a}';
+  function xtOpenPanel(msg) {
+    const old = document.getElementById('hlx-xt-panel'); if (old) old.remove();
+    if (!document.getElementById('hlx-xt-pcss')) { const st = document.createElement('style'); st.id = 'hlx-xt-pcss'; st.textContent = XT_PCSS; document.head.appendChild(st); }
+    const d = xtLoad(), on = hlxBaseEnabled();
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    const btn = (text, fn, cls) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
+    const card = (title) => { const c = el('div', 'cd'); if (title) c.appendChild(el('h4', '', title)); return c; };
+    const sub = (title) => { const c = el('div'); c.style.cssText = 'border-top:1px solid #e2e8f0;margin-top:14px;padding-top:12px'; c.appendChild(el('h4', '', title)); return c; };
+    const bg = el('div'); bg.id = 'hlx-xt-panel';
+    const box = el('div', 'bx'), hd = el('div', 'hd'), tt = el('div'), bd = el('div', 'bd');
+    tt.append(el('b', '', '🛡 Chống xuất toán BHYT'), el('small', '', 'Rà toa thuốc theo chẩn đoán, liều dùng, tuổi và tương tác'));
+    hd.append(tt, btn('✕', () => bg.remove()));
+    if (msg) bd.appendChild(el('div', 'nt', msg));
+    if (d.src === 'excel') bd.appendChild(el('div', 'nt w', 'Đang dùng thử file Excel tự nạp. Khi tải lại trang sẽ thay bằng bộ luật trên host, nên hãy đưa xuattoan.json lên host nếu muốn giữ thay đổi.'));
+    const stc = card(), row = el('div', 'st'), dot = el('i', 'dot'); dot.style.background = on ? '#16a34a' : '#dc2626';
+    const info = el('span'); info.append(el('b', '', on ? 'Đang bảo vệ' : 'Đang tắt theo công tắc chính của script'), el('div', '', d.rules.length ? d.rules.length + ' luật · ' + (d.src === 'excel' ? 'Nạp file Excel lúc ' : 'Cập nhật dữ liệu gần nhất lúc ') + new Date(d.t).toLocaleString('vi-VN') : 'Chưa có dữ liệu luật'));
+    row.append(dot, info);
+    stc.appendChild(row); bd.appendChild(stc);
+    const gc = card('Bộ luật & dữ liệu'), gr = el('div', 'gr');
+    const tile = (label, n) => { const t = el('div', 'tl'); t.append(el('span', '', label), el('b', '', String(n))); gr.appendChild(t); };
+    const low = hlxXtBridge.sheets([])[1][1].slice(1), st = hlxXtBridge.stats();
+    const count = (g, f) => d.rules.filter((r) => r.g === g && (!f || f(r))).length;
+    const head = (t) => { const h = el('div', '', t); h.style.cssText = 'grid-column:1/-1;font-weight:700;color:#475569;margin-top:4px'; gr.appendChild(h); };
+    // tên giống hệt thẻ popup và sheet Excel
+    head('Tương tác giữa thuốc với thuốc');
+    tile('⛔ Chống chỉ định tuyệt đối', count('ddi', (r) => r.khoa));
+    tile('⚠ Chống chỉ định', count('tt'));
+    tile('🔶 Quan trọng', count('ddi', (r) => !r.khoa));
+    tile('💊 Trung bình', low.filter((r) => r[2] === 'Trung bình').length);
+    tile('💊 Nhẹ', low.filter((r) => r[2] === 'Nhẹ').length);
+    tile('🌐 Nhãn FDA', st.pairs);
+    head('Thuốc với người bệnh, chẩn đoán, liều dùng');
+    ['be', 'cd', 'ccd', 'tuoi', 'lieu', 'nhac'].forEach((k) => tile(XT_GROUPS.find((x) => x[1] === k)[2], count(k)));
+    head('Danh mục');
+    tile('🗂 Thuốc trong danh mục', st.names);
+    gc.appendChild(gr);
+    const src = el('div'); src.style.cssText = 'margin-top:10px;padding:9px 11px;background:#f1f5f9;border-radius:9px;font-size:12px;color:#475569';
+    src.appendChild(el('b', '', '📚 Nguồn tham chiếu'));
+    ['QĐ 5948/QĐ-BYT ngày 30/12/2021 của Bộ Y tế: danh mục tương tác thuốc chống chỉ định (633 cặp hoạt chất).',
+      'Nhãn thuốc FDA Hoa Kỳ (openFDA): tra mục tương tác thuốc, dò tự động, cần kiểm tra lại.',
+      'RxNorm (Thư viện Y khoa Hoa Kỳ): nhận diện tên hoạt chất.',
+      'Quy tắc nội bộ Helixfast (liều, tuổi, chẩn đoán, không bẻ viên, mức độ khác): tổng hợp, chưa đối chiếu đủ từng nguồn.',
+      'Không có cảnh báo không có nghĩa là an toàn. Quyết định lâm sàng thuộc về bác sĩ.'].forEach((t) => src.appendChild(el('div', '', '• ' + t)));
+    gc.appendChild(src);
+    if (st.msg) gc.appendChild(el('div', '', st.msg));
+    const pick = document.createElement('input'); pick.type = 'file'; pick.accept = '.xlsx'; pick.style.display = 'none';
+    pick.onchange = async () => {
+      try { const rules = await xtReadXlsx(pick.files[0]); xtStore({ rules: rules, src: 'excel', t: Date.now() }); xtOpenPanel('Đã nạp ' + rules.length + ' luật từ Excel.'); }
+      catch (e) { xtOpenPanel('Không đọc được: ' + e.message); }
+    };
+    const json = (obj, name) => xtSave(new Blob([JSON.stringify(obj)], { type: 'application/json' }), name);
+    const a1 = el('div', 'ac'); a1.style.marginTop = '12px';
+    a1.append(btn('📖 Xem nội dung bộ luật', xtOpenInteractions, 'p'),
+      btn('🔍 Dò thuốc mới & cập nhật FDA', () => {
+        if (!findRxTables().length) { alert('Hãy mở tab Đơn thuốc của một bệnh nhân rồi bấm lại.'); return; }
+        bg.remove(); hlxXtBridge.scan(); setTimeout(xtProgress, 200);
+      }));
+    gc.appendChild(a1); bd.appendChild(gc);
+    const uc = card('Cập nhật luật: ① Tải Excel, sửa → ② Nạp thử → ③ Xuất file, đưa lên host'), a2 = el('div', 'ac');
+    a2.append(btn('① Tải Excel', () => xtSave(xtBuildXlsx(hlxXtBridge.full(xtLoad().rules)), 'xuat-toan-luat.xlsx')),
+      btn('② Nạp Excel', () => pick.click()),
+      btn('③ Xuất file đưa lên host', () => {
+        json({ updated: new Date().toISOString(), rules: hlxXtBridge.full(xtLoad().rules) }, 'xuattoan.json');
+        const cat = hlxXtBridge.catExport();
+        if (cat.names.length) setTimeout(() => json(cat, 'danhmuc-tuongtac.json'), 600);
+        setTimeout(() => alert(cat.names.length
+          ? '✅ Đã tải 2 file về máy:\n\n1. xuattoan.json (bộ luật)\n2. danhmuc-tuongtac.json (danh mục thuốc, dữ liệu FDA)\n\nHãy upload CẢ 2 file vào thư mục helix trên GitHub (bsdha.github.io) rồi bấm Commit changes.\n\nNếu chỉ thấy 1 file: cho phép trang tải nhiều tệp rồi bấm lại.'
+          : '✅ Đã tải 1 file: xuattoan.json (máy này chưa có danh mục thuốc).\n\nHãy upload vào thư mục helix trên GitHub rồi bấm Commit changes.'), 1200);
+      }));
+    uc.appendChild(a2); bd.appendChild(uc);
+    box.append(hd, bd, pick); bg.appendChild(box); document.body.appendChild(bg);
+  }
+
 })();
 
 (function hlxQsInit() {
@@ -17627,6 +18393,23 @@ async function banPdfLines(PL, page) {
     if (/y học cổ truyền/.test(a)) return 'PK CS2_YHCT';
     return null;
   }
+  // ca cấp cứu có nhập viện (khoa nội trú nào cũng vậy, trong vòng 24 giờ) thì chỉ tính ở nội trú
+  let ipdRids = null;
+  const erName = (v) => String(v || '').trim().toLocaleLowerCase('vi').replace(/\s+/g, ' ');
+  async function dropAdmitted(d, rows) {
+    const isEr = (x) => x._ed || /cấp cứu/i.test(String(x.area_name || ''));
+    if (!rows.some(isEr)) return rows;
+    if (!ipdRids) { const k = (await loadKhoa()).filter((y) => y.ipd).map((y) => y.rid); if (!k.length) throw new Error('không thấy khoa nội trú'); ipdRids = k; }
+    let adm = [];
+    for (const rid of ipdRids) adm = adm.concat((await searchAll({ clinical_specialty_rid: rid, date_time_type: '0', visit_status: '', from_date_time: d + 'T00:00:00', to_date_time: addDays(d, 1) + 'T23:59:59' })).rows);
+    const soon = (x, r) => {
+      const t = buildStays(r)[0], h = (new Date(t && t.s) - new Date(String(x.created_date_time || x.actual_visit_date_time || '').slice(0, 16))) / 3600000;
+      return isNaN(h) || (h >= -2 && h <= 24);
+    };
+    const same = (x, r) => (x.patient_id && r.patient_id ? x.patient_id === r.patient_id
+      : (!!x.patient_visit_id && x.patient_visit_id === r.patient_visit_id) || (!!x.date_of_birth && erName(x.full_name || x.patient_name) === erName(r.full_name) && String(x.date_of_birth).slice(0, 10) === String(r.date_of_birth || '').slice(0, 10)));
+    return rows.filter((x) => !(isEr(x) && adm.some((r) => same(x, r) && soon(x, r))));
+  }
   async function opdDay(d) {
     const rows = [], seen = {}; window.__hlxOpdDiag = '';
     let tried = 0;
@@ -17646,6 +18429,8 @@ async function banPdfLines(PL, page) {
         if (!(j.Data || []).length || page >= (j.PageCount || 1)) break;
       }
     } catch (e) { window.__hlxOpdDiag += ' · lỗi DS cấp cứu: ' + e.message; }
+    let noiTru = 0;
+    try { const kept = await dropAdmitted(d, rows); noiTru = rows.length - kept.length; rows.length = 0; kept.forEach((x) => rows.push(x)); } catch (e) { window.__hlxOpdDiag += ' · chưa lọc được ca đã vào nội trú: ' + e.message; }
     const by = {}; let skip = 0, bhyt = 0, dup = 0; const cases = [], seenP = {}, merged = [];
     rows.forEach((x) => {
       const nm = opdLabel(x);
@@ -17664,7 +18449,7 @@ async function banPdfLines(PL, page) {
       cases.push({ nm: nm, ten: x.full_name || x.patient_name || '', ns: x.date_of_birth ? String(x.date_of_birth).slice(0, 4) : '', gt: x.gender === 1 ? 'Nam' : (x.gender === 0 ? 'Nữ' : ''), ma: x.visit_code || x.person_code || '', gio: String(x.created_date_time || x.actual_visit_date_time || '').slice(0, 16), loai: isB ? 'BHYT' : 'Dịch vụ', phong: x.area_name || '', pid: String(x.patient_id || x.person_code || x.visit_code || x.patient_visit_id || ''), vid: String(x.patient_visit_id || x.visit_code || '') });
     });
     const tot = rows.length - skip - dup; bhyt = tot - ((by['PK CS2_CC'] || {}).tong || 0) - ((by['PK CS2_Dịch vụ'] || {}).tong || 0);
-    return { day: d, total: tot, by: by, skip: skip, bhyt: bhyt, cases: cases, dup: dup, raw: rows.length, merged: merged };
+    return { day: d, total: tot, by: by, skip: skip, bhyt: bhyt, cases: cases, dup: dup, raw: rows.length, merged: merged, noiTru: noiTru };
   }
   function opdRange() {
     const d = fEl.value || ymd(new Date()), today = ymd(new Date());
@@ -17721,6 +18506,7 @@ async function banPdfLines(PL, page) {
     '- Bộ lọc khi xuất trên HIS (ngày, khu vực, trạng thái, ô "Đã hoàn thành") có thể loại bớt ca mà script vẫn đếm.',
     '- Hai file xuất khác thời điểm: ca tiếp nhận sau lúc xuất chỉ có ở file xuất sau.',
     '- Script bổ sung ca từ danh sách cấp cứu và bỏ các ca có chữ "test" trong họ tên.',
+    '- Ca cấp cứu có nhập viện trong vòng 24 giờ chỉ tính ở nội trú, không tính ở ngoại trú.',
     '- Ca ở phòng không thuộc bảng báo cáo không được tính.',
   ];
   // ---- đối chiếu với file Excel xuất từ web HIS (đọc ngay trên máy, không gửi đi đâu)
@@ -17914,10 +18700,55 @@ async function banPdfLines(PL, page) {
     if (my === opdSeq) goBtn.disabled = false;
   }
   let runSeq = 0;
+  // bảng tổng hợp các khoa nội trú, mỗi khoa một dòng
+  function renderAll(list, rg) {
+    last = null; bodyEl.textContent = '';
+    const head = ['Khoa'].concat(COLS.map((c) => c[1]), ['Nguồn vào', 'Chuyển khoa đến']);
+    const sum = { cu: 0, con: 0 };
+    const rows = list.map((u) => {
+      const R = u.R, days = R.days.map((d) => R.res[d]), o = { src: {}, dst: {}, xrv: 0 };
+      COLS.forEach((c) => { o[c[0]] = c[0] === 'cu' ? days[0].cu : (c[0] === 'con' ? days[days.length - 1].con : days.reduce((a, x) => a + (x[c[0]] || 0), 0)); });
+      days.forEach((x) => { o.xrv += x.xrv || 0; ['src', 'dst'].forEach((k) => Object.keys(x[k] || {}).forEach((n) => { o[k][n] = (o[k][n] || 0) + x[k][n]; })); });
+      if (!R.seed) { o.cu = '–'; o.con = '–'; }
+      return [u.name].concat(COLS.map((c) => o[c[0]]), [txt(o.src) || '0', txt(o.dst) || '0']);
+    });
+    const total = ['Tổng cộng'].concat(COLS.map((c, i) => (rows.some((r) => r[i + 1] === '–') ? '–' : rows.reduce((a, r) => a + (+r[i + 1] || 0), 0))), ['', '']);
+    bodyEl.appendChild(cls('div', 'hs-t', 'Số liệu ' + (mode === 'ngay' ? 'ngày ' + vn(rg[0]) : PERIOD_NAME().toLowerCase())));
+    const t = cls('table', 'hs'), hr = cls('tr');
+    head.forEach((h) => hr.appendChild(cls('th', '', h)));
+    t.appendChild(hr);
+    rows.concat([total]).forEach((r, k) => {
+      const tr = cls('tr', k === rows.length ? 'm' : '');
+      r.forEach((v, i) => tr.appendChild(cls('td', i === COLS.length ? 'c' : (i > COLS.length ? 't' : ''), v)));
+      t.appendChild(tr);
+    });
+    bodyEl.appendChild(t);
+    bodyEl.appendChild(cls('div', 'hs-foot', 'Số theo từng khoa. Vào viện của một khoa gồm cả ca từ khoa khác chuyển đến, nên dòng Tổng cộng tính ca chuyển khoa ở cả Vào viện và Chuyển khoa. Chọn từng khoa ở trên để xem chi tiết bệnh nhân.'));
+    const b = cls('button', 'hs-b g', '💾 Tải CSV'); b.type = 'button'; b.style.marginTop = '10px';
+    b.onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + [head].concat(rows, [total]).map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n')], { type: 'text/csv;charset=utf-8' })); a.download = 'thong-ke-noi-tru-tat-ca.csv'; document.body.appendChild(a); a.click(); a.remove(); };
+    bodyEl.appendChild(b);
+  }
+  async function runAll(my, rg) {
+    bodyEl.textContent = ''; last = null;
+    if (mode === 'ngay' && rg[0] > lastValidDay()) { stEl.textContent = 'Ngày ' + vn(rg[0]) + ' chưa tới — chưa có số liệu.'; return; }
+    goBtn.disabled = true;
+    try {
+      const list = [];
+      for (const o of Array.from(selEl.options).filter((x) => x.value !== 'all')) {
+        stEl.textContent = 'Đang tải số liệu: ' + o.text + '...';
+        const R = await compute(o.value, khoaMap(), rg[0], rg[1], () => {});
+        if (my !== runSeq) return;
+        list.push({ name: o.text, R: R });
+      }
+      stEl.textContent = 'Xong lúc ' + nowStr().replace('T', ' '); renderAll(list, rg);
+    } catch (e) { if (my !== runSeq) return; stEl.textContent = 'Lỗi: ' + e.message + (/40[13]/.test(e.message) ? ' — chưa lấy được thông tin đăng nhập, hãy tải lại trang rồi mở lại.' : ''); }
+    if (my === runSeq) goBtn.disabled = false;
+  }
   async function run() {
     if (kind === 'opd') return runOpd();
     const my = ++runSeq;
     const rg = range();
+    if (selEl.value === 'all') return runAll(my, rg);
     if (mode === 'ngay' && rg[0] > lastValidDay()) {
       stEl.textContent = 'Ngày ' + vn(rg[0]) + ' chưa tới — chưa có số liệu.';
       render(emptyR(rg[0])); return;
@@ -18289,6 +19120,8 @@ async function banPdfLines(PL, page) {
   const setLastPush = (d, how) => { const n = new Date(), p = (x) => String(x).padStart(2, '0'); lsSet('hlx-last-push', JSON.stringify({ t: n.getFullYear() + '-' + p(n.getMonth() + 1) + '-' + p(n.getDate()) + 'T' + p(n.getHours()) + ':' + p(n.getMinutes()), d: d, how: how })); try { if (window.__hlxShowLast) window.__hlxShowLast(); } catch (e) {} };
   const GS_SHEET = 'https://docs.google.com/spreadsheets/d/1nsx9ew0fDMfyNDyzUq1h8jTRtafnxswo01F8Z8wLazc/edit';
   function openSheet() {
+    let site = ''; try { site = localStorage.getItem('hlx-work-site') || ''; } catch (e) {}
+    if (site !== '2') { alert('Chỉ cập nhật dữ liệu cho BVĐK Bình Dương CS2'); return; }
     const tdy = ymd(new Date());
     const flds = [{ key: 'pw', label: 'Mật khẩu = ngày cần điền (ddmm)', hint: 'ví dụ 0711 = điền dữ liệu ngày 07/11. Ngoại trú theo ngày; nội trú tính 7h30 ngày đó → 7h29 hôm sau', mask: true, maxlen: 4 }];
     if (!GS_URL) flds.push({ key: 'url', label: 'Địa chỉ Web App (Apps Script)', hint: 'dán 1 lần, máy sẽ nhớ', value: lsGet('hlx-gs-url'), ph: 'https://script.google.com/macros/s/.../exec' });
@@ -18345,7 +19178,8 @@ async function banPdfLines(PL, page) {
     try {
       khoaList = await loadKhoa();
       const ordK = (k) => (/cấp cứu/i.test(k.name) ? 0 : (/nội.*nhi.*nhiễm/i.test(k.name) ? 1 : 2)); khoaList.filter((k) => k.ipd).map((k, i) => [k, i]).sort((a, b) => (ordK(a[0]) - ordK(b[0])) || (a[1] - b[1])).map((x) => x[0]).forEach((k) => { const o = document.createElement('option'); o.value = k.rid; o.textContent = k.name; selEl.appendChild(o); });
-      selEl.value = DEFAULT_KHOA;
+      const all = document.createElement('option'); all.value = 'all'; all.textContent = 'Tất cả'; selEl.insertBefore(all, selEl.firstChild);
+      selEl.value = 'all';
       return true;
     } catch (e) { stEl.textContent = 'Không đọc được danh sách khoa: ' + e.message + ' — tải lại trang rồi mở lại.'; return false; }
   }
@@ -18416,7 +19250,13 @@ async function banPdfLines(PL, page) {
       lastEl.textContent = r && r.t ? 'Cập nhật cuối: ' + String(r.t).slice(11, 16) + ' ' + vn(String(r.t).slice(0, 10)).slice(0, 5) + ' · số liệu ngày ' + vn(r.d).slice(0, 5) + (r.how ? ' (' + r.how + (r.client ? ' · máy ' + r.client : '') + ')' : '') : 'Chưa có lần cập nhật nào';
     };
     showLast(); setInterval(showLast, 5000); window.__hlxShowLast = showLast;
-    shWrap.append(shBtn, lastEl);
+    const siteWarn = cls('div', '', 'Chỉ cập nhật dữ liệu cho BVĐK Bình Dương CS2'); siteWarn.style.cssText = 'font-size:10.5px;line-height:1.2;color:#b91c1c;text-align:center';
+    // chỉ máy đã chọn Cơ sở 2 mới được điền Sheet
+    const lockSheet = (id) => { const off = id !== '2'; shBtn.disabled = off; shBtn.style.cursor = off ? 'not-allowed' : ''; shBtn.style.filter = off ? 'grayscale(1)' : ''; siteWarn.style.display = off ? '' : 'none'; };
+    let site = ''; try { site = localStorage.getItem('hlx-work-site') || ''; } catch (e) {}
+    lockSheet(site);
+    window.addEventListener('hlx-site-change', (e) => lockSheet(e.detail));
+    shWrap.append(shBtn, siteWarn, lastEl);
     bar.append(kseg, seg, nav, goBtn, prBtn, shWrap);
 
     noteEl = cls('div', 'hs-note'); stEl = cls('div', 'hs-st'); bodyEl = cls('div', 'hs-body');
