@@ -5993,7 +5993,12 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     const licOk = (() => { try { return !!hlxGetLicenseStatus().valid; } catch (err) { return false; } })();
     const isPro = (it) => !!it.feat && hlxFeatTier(it.feat, 'menu') === 'adv';
     const real = items.filter((it) => it && it !== 'sep');
-    real.filter((it) => !isPro(it)).concat(['sep'], real.filter(isPro)).forEach((it) => {
+    // Thống kê luôn đứng thứ 2; Cập nhật và Bản quyền luôn ở cuối
+    const tail = real.filter((it) => it.feat === 'm_update' || it.label === 'Bản quyền');
+    const main = real.filter((it) => !tail.includes(it) && it.feat !== 'm_stats');
+    const top = main.filter((it) => !isPro(it));
+    top.splice(1, 0, ...real.filter((it) => it.feat === 'm_stats'));
+    top.concat(['sep'], main.filter((it) => !top.includes(it)), ['sep'], tail).forEach((it) => {
       if (it === 'sep') {
         const sp = document.createElement('div');
         sp.className = 'hlx-cm-sep';
