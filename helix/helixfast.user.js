@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Helixfast
 // @namespace    https://his.benhvienbinhduong.org.vn/
-// @version      2.56
+// @version      2.57
 // @description  Tiện ích Helix
 // @match        https://his.benhvienbinhduong.org.vn/*
 // @run-at       document-start
@@ -81,7 +81,7 @@ const hlxCan = (feat, group) => !HLX_ACCESS || HLX_ACCESS.tier(feat, group);
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.56';
+  const HELIXFAST_VERSION = '2.57';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
@@ -137,7 +137,7 @@ const hlxCan = (feat, group) => !HLX_ACCESS || HLX_ACCESS.tier(feat, group);
   { id: 'm_icd', name: 'Đổi tên ICD mặc định (mở bảng quy tắc)', pages: ['menu'], def: 'adv', desc: ['Chỉnh bảng quy tắc đổi tên ICD'] },
   { id: 'm_xt', name: 'Chống xuất toán BHYT', pages: ['menu'], def: 'adv', desc: ['Bảng cấu hình, cảnh báo toa (tương tác, chẩn đoán, liều, tuổi, bẻ viên, NSAID), khóa nút Lưu lại'] },
   { id: 'm_ban', name: 'Bệnh án ngoại trú: DS làm bệnh án và nút In BANT', pages: ['menu'], def: 'adv', desc: ['Danh sách làm bệnh án, in BANT'] },
-  { id: 'm_cfg', name: 'Cài đặt (gồm Cấu hình của Admin)', pages: ['menu'], def: 'adv', desc: ['Đồng bộ đám mây, cấu hình Admin'] },
+  { id: 'm_cfg', name: 'Cài đặt', pages: ['menu'], def: 'adv', desc: ['Đồng bộ đám mây'] },
   { id: 'm_list', name: 'Chức năng của công cụ', pages: ['menu'], def: 'adv', desc: ['Xem danh sách chức năng'] },
   { id: 'clsqs', name: 'Thanh lọc nhanh chỉ định cận lâm sàng', pages: ['exam', 'ipd', 'emerg', 'other'], desc: ['Thanh chọn nhanh ở ô tìm chỉ định'] },
   { id: 'rowfmt', name: 'Định dạng danh sách bệnh nhân', pages: ['exam', 'ipd', 'emerg', 'other'], desc: ['Đánh dấu ca không có BHYT, ẩn mã trước họ tên'] },
@@ -146,10 +146,8 @@ const hlxCan = (feat, group) => !HLX_ACCESS || HLX_ACCESS.tier(feat, group);
 const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
   const HLX_FEAT_ADMIN_SEED = 'helixfast-admin-config-v1';
   const HLX_FEAT_ITEM = 'hlx_feat_tiers_v1';
-  const HLX_ADMIN_DEFAULT_PW = 'bsdha';
   // Địa chỉ Worker quản trị (ví dụ https://helixfast-admin.ten-cua-ban.workers.dev). Để trống thì dùng cách cũ.
   const HLX_ADMIN_URL = 'https://helixfast-admin.dhabolero.workers.dev';
-  let hlxAdminPw = '';
   function hlxAdminReq(path, body) {
     return new Promise((resolve, reject) => {
       GM_xmlhttpRequest({
@@ -179,16 +177,42 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
   // ---- Cơ sở làm việc (lưu riêng trên trình duyệt từng máy)
   const HLX_SITE_KEY = 'hlx-work-site';
   const HLX_BV = 'Bệnh viện Đa khoa Bình Dương';
-  const HLX_SITES = [
-    { id: '', label: HLX_BV + ' (Mặc định)' },
-    { id: '1', label: HLX_BV + ' - Cơ sở 1' },
-    { id: '2', label: HLX_BV + ' - Cơ sở 2' },
+  // [mã, tên, số cơ sở] - BV Bình Dương đầu danh sách, còn lại từ Nam ra Bắc. Mã '' là BV Bình Dương (giữ '', '1', '2' như bản cũ)
+  const HLX_HOSPITALS = [
+    ['', HLX_BV, 2],
+    ['cm', 'Bệnh viện Đa khoa Cà Mau', 1],
+    ['ct', 'Bệnh viện Đa khoa Trung ương Cần Thơ', 1],
+    ['cr', 'Bệnh viện Chợ Rẫy', 1],
+    ['115', 'Bệnh viện Nhân dân 115', 1],
+    ['gd', 'Bệnh viện Nhân dân Gia Định', 1],
+    ['yd', 'Bệnh viện Đại học Y Dược TP.HCM', 3],
+    ['dn', 'Bệnh viện Đa khoa Đồng Nai', 1],
+    ['ld', 'Bệnh viện Đa khoa Lâm Đồng', 1],
+    ['kh', 'Bệnh viện Đa khoa tỉnh Khánh Hòa', 1],
+    ['bdi', 'Bệnh viện Đa khoa tỉnh Bình Định', 1],
+    ['dng', 'Bệnh viện Đà Nẵng', 1],
+    ['hue', 'Bệnh viện Trung ương Huế', 2],
+    ['na', 'Bệnh viện Hữu nghị Đa khoa Nghệ An', 1],
+    ['th', 'Bệnh viện Đa khoa tỉnh Thanh Hóa', 1],
+    ['bm', 'Bệnh viện Bạch Mai', 2],
+    ['vd', 'Bệnh viện Hữu nghị Việt Đức', 2],
+    ['k', 'Bệnh viện K', 3],
+    ['vt', 'Bệnh viện Hữu nghị Việt Tiệp', 2],
+    ['tn', 'Bệnh viện Trung ương Thái Nguyên', 1],
   ];
+  function hlxSiteParse(id) {
+    const m = /^(?:([12])|([a-z0-9]+)(?::([1-9]))?)?$/.exec(id || '') || [];
+    const h = HLX_HOSPITALS.find((x) => x[0] === (m[2] || '')) || HLX_HOSPITALS.find((x) => x[0] === '');
+    const n = Number(m[1] || m[3] || 0);
+    return { code: h[0], name: h[1], count: h[2], cs: h[2] > 1 && n <= h[2] ? n : 0 };
+  }
+  const hlxSiteMake = (code, cs) => (code ? code + (cs ? ':' + cs : '') : cs ? String(cs) : '');
   let HS_DEST, HS_TAIKHAM_DEFAULT_TEXT, IPD_VITALS_HOSPITAL;
-  function hlxSiteId() { try { const v = localStorage.getItem(HLX_SITE_KEY); return v === '1' || v === '2' ? v : ''; } catch (e) { return ''; } }
+  function hlxSiteId() { try { const p = hlxSiteParse(localStorage.getItem(HLX_SITE_KEY)); return hlxSiteMake(p.code, p.cs); } catch (e) { return ''; } }
   function hlxApplySite(id) {
-    HS_DEST = HLX_BV + (id ? ' - Cơ sở ' + id : '');
-    HS_TAIKHAM_DEFAULT_TEXT = 'Bệnh nhân đến khám theo lịch hẹn tái khám của bác sĩ, tại ' + (id ? 'Cơ sở ' + id + ' - ' : '') + HLX_BV;
+    const p = hlxSiteParse(id);
+    HS_DEST = p.name + (p.cs ? ' - Cơ sở ' + p.cs : '');
+    HS_TAIKHAM_DEFAULT_TEXT = 'Bệnh nhân đến khám theo lịch hẹn tái khám của bác sĩ, tại ' + (p.cs ? 'Cơ sở ' + p.cs + ' - ' : '') + p.name;
     IPD_VITALS_HOSPITAL = HS_DEST.toLocaleUpperCase('vi');
   }
   hlxApplySite(hlxSiteId());
@@ -199,43 +223,43 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     bg.id = 'hlx-site';
     const box = el('div', 'background:#fff;color:#0f172a;border-radius:16px;overflow:hidden;width:460px;max-width:94vw;max-height:92vh;overflow-y:auto;font:14px/1.4 system-ui,sans-serif;box-shadow:0 20px 50px rgba(0,0,0,.3)');
     const head = el('div', 'padding:14px 18px;background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff');
-    head.append(el('div', 'font-weight:700;font-size:16px', '🏥 Chọn cơ sở làm việc'), el('div', 'font-size:12px;opacity:.85;margin-top:2px', HLX_BV + ' · lưu riêng trên máy này'));
+    head.append(el('div', 'font-weight:700;font-size:16px', '🏥 Chọn cơ sở làm việc'), el('div', 'font-size:12px;opacity:.85;margin-top:2px', 'Lưu riêng trên máy này'));
     const body = el('div', 'padding:14px 18px'), list = el('div');
     const foot = el('div', 'display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid #e2e8f0;background:#f8fafc');
     const cur = hlxSiteId();
-    let pick = cur;
-    const names = { '': 'Mặc định', 1: 'Cơ sở 1', 2: 'Cơ sở 2' };
-    const rows = ['', '1', '2'].map((id) => {
-      const b = el('button'); b.setAttribute('role', 'radio');
-      const dot = el('span', 'flex:none;width:18px;height:18px;border-radius:50%;box-sizing:border-box');
-      const txt = el('span', 'flex:1');
-      txt.appendChild(el('span', 'display:block;font-weight:700', names[id]));
-      if (id === '2') txt.appendChild(el('span', 'display:block;font-size:12px;color:#64748b', 'Được điền Google Sheet & Web'));
-      b.append(dot, txt);
-      if (id === cur) b.appendChild(el('span', 'flex:none;font-size:11px;font-weight:700;color:#166534;background:#dcfce7;border-radius:99px;padding:2px 9px', 'Đang dùng'));
-      b.onclick = () => { pick = id; draw(); };
-      list.appendChild(b);
-      return { id: id, b: b, dot: dot };
-    });
+    let { code, cs } = hlxSiteParse(cur);
+    const sel = el('select', 'display:block;box-sizing:border-box;width:100%;height:46px!important;min-height:46px!important;line-height:22px!important;font:inherit;font-weight:700;padding:8px 10px!important;border:2px solid #cbd5e1;border-radius:11px;background:#fff;color:#0f172a;margin-bottom:12px');
+    sel.setAttribute('aria-label', 'Bệnh viện');
+    HLX_HOSPITALS.forEach((h) => { const o = el('option', '', h[1]); o.value = h[0]; sel.appendChild(o); });
+    sel.value = code;
+    const note = el('div', 'font-size:12px;color:#64748b;margin-top:8px');
     function draw() {
-      rows.forEach((r) => {
-        const on = r.id === pick;
-        r.b.setAttribute('aria-checked', String(on));
-        r.b.style.cssText = 'display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:inherit;margin-bottom:8px;padding:10px 12px;border-radius:11px;cursor:pointer;border:2px solid ' + (on ? '#2563eb;background:#eff6ff' : '#e2e8f0;background:#fff');
-        r.dot.style.border = on ? '6px solid #2563eb' : '2px solid #94a3b8';
+      const p = hlxSiteParse(hlxSiteMake(code, cs));
+      list.textContent = '';
+      const opts = p.count > 1 ? [[0, 'Không ghi cơ sở']].concat(Array.from({ length: p.count }, (_, i) => [i + 1, 'Cơ sở ' + (i + 1)])) : [[0, 'Cơ sở 1']];
+      opts.forEach(([n, text]) => {
+        const on = n === p.cs;
+        const b = el('button', 'flex:1;font:inherit;font-weight:700;color:inherit;padding:9px 8px;border-radius:10px;cursor:pointer;border:2px solid ' + (on ? '#2563eb;background:#eff6ff' : '#e2e8f0;background:#fff'), text);
+        b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on));
+        b.onclick = () => { cs = n; draw(); };
+        list.appendChild(b);
       });
+      note.textContent = hlxSiteMake(code, p.cs) === '2' ? 'Được điền Google Sheet & Web' : '';
     }
+    list.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px';
+    sel.onchange = () => { code = sel.value; cs = 0; draw(); };
     const btn = (text, css, fn) => { const b = el('button', 'font:inherit;font-weight:700;border-radius:9px;padding:8px 22px;cursor:pointer;' + css, text); b.onclick = fn; return b; };
     const close = () => { bg.remove(); document.removeEventListener('keydown', onKey, true); };
     const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
     foot.append(btn('Hủy', 'border:1px solid #cbd5e1;background:#fff;color:#334155', close), btn('OK, xác nhận', 'border:1px solid #2563eb;background:#2563eb;color:#fff', () => {
+      const pick = hlxSiteMake(code, cs);
       try { localStorage.setItem(HLX_SITE_KEY, pick); } catch (e) { alert('Trình duyệt không cho lưu lựa chọn này.'); }
       hlxApplySite(pick);
       window.dispatchEvent(new CustomEvent('hlx-site-change', { detail: pick }));
       close();
     }));
     draw();
-    body.append(list); box.append(head, body, foot); bg.appendChild(box); document.body.appendChild(bg);
+    body.append(sel, list, note); box.append(head, body, foot); bg.appendChild(box); document.body.appendChild(bg);
     document.addEventListener('keydown', onKey, true);
   }
 
@@ -1328,7 +1352,10 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
 
   function focusIcdInput() {
     const tryFocus = (attemptsLeft) => {
-      const icdInput = document.querySelector(ICD_INPUT_SELECTOR);
+      const list = Array.from(document.querySelectorAll(ICD_INPUT_SELECTOR)).filter((i) => hlxIsVisible(i) && !i.disabled);
+      const from = document.activeElement;
+      // ưu tiên ô ICD đang hiển thị nằm sau ô đang gõ
+      const icdInput = list.find((i) => from && from.matches && from.matches(SYMPTOM_SELECTOR) && (from.compareDocumentPosition(i) & Node.DOCUMENT_POSITION_FOLLOWING)) || list[0];
       if (icdInput) {
         icdInput.focus();
         suppressIcdFlicker(icdInput);
@@ -1388,7 +1415,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
   }
 
   function bindSymptomEl() {
-    const symptomEl = document.querySelector(SYMPTOM_SELECTOR);
+    const symptomEl = Array.from(document.querySelectorAll(SYMPTOM_SELECTOR)).find(hlxIsVisible);
     if (!symptomEl || symptomEl === boundSymptomEl) return;
 
     if (boundSymptomEl) {
@@ -5021,6 +5048,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
   }
   function hlxSyncCfg() { return Object.assign({ on: false, code: '', url: '', last: 0 }, hlxSyncJson(HLX_SYNC_CFG_KEY, {})); }
   function hlxSyncCfgSave(cfg) { hlxStoreSetRaw(HLX_SYNC_CFG_KEY, JSON.stringify(cfg)); }
+  { const c = hlxSyncCfg(); if (!c.offReset) { c.on = false; c.offReset = 1; hlxSyncCfgSave(c); } }
   function hlxSyncMeta() { return hlxSyncJson(HLX_SYNC_META_KEY, {}); }
   function hlxSyncMetaSave(m) { hlxStoreSetRaw(HLX_SYNC_META_KEY, JSON.stringify(m)); }
     function hlxSyncAccount() {
@@ -5097,7 +5125,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
   function hlxSyncAskPw() {
     const rt = hlxSyncRt;
     if (rt.pw) return Promise.resolve(rt.pw);
-    if (rt.auto && rt.pwDeclined) return Promise.resolve(null);
+    if (rt.auto) return Promise.resolve(null);
     if (rt.pwAsking) return rt.pwAsking;
     rt.pwAsking = new Promise((resolve) => {
       let fin = false;
@@ -5225,6 +5253,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
           });
           const keys = Object.keys(push);
           if (!keys.length) break;
+          if (mode === 'auto' && !rt.pw) break; // chưa nhập mật khẩu: chỉ tải xuống
           const items = {};
           keys.forEach((k) => { items[k] = { ts: Math.max(Date.now(), push[k].floor + 1), v: push[k].v, base: push[k].base }; });
           const res2 = await hlxSyncReq(base, id, { items });
@@ -5404,23 +5433,6 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     }
     return { ts: r ? r.ts : 0 };
   }
-  async function hlxFeatPush(cfg) {
-    if (HLX_ADMIN_URL) {
-      const c = await hlxAdminReq('/save', { pw: hlxAdminPw, tiers: cfg.tiers });
-      hlxFeatCfg = { tiers: c.tiers, pw: '', ts: c.ts };
-      hlxStoreSetRaw(HLX_FEAT_CACHE_KEY, JSON.stringify(hlxFeatCfg));
-      return;
-    }
-    const cur = await hlxFeatPull();
-    const out = { tiers: cfg.tiers, pw: cfg.pw || '' };
-    const ts = Math.max(Date.now(), (cur.ts || 0) + 1);
-    const items = {};
-    items[HLX_FEAT_ITEM] = { ts, v: JSON.stringify(out), base: 0 };
-    await hlxSyncReq(hlxFeatBaseUrl(), await hlxFeatCloudId(), { items, force: true });
-    out.ts = ts;
-    hlxFeatCfg = out;
-    hlxStoreSetRaw(HLX_FEAT_CACHE_KEY, JSON.stringify(out));
-  }
   if (!HLX_OFF) {
     setTimeout(() => { hlxFeatPull().catch(() => {}); }, 2500);
     setInterval(() => { if (!document.hidden) hlxFeatPull().catch(() => {}); }, 5 * 60 * 1000);
@@ -5511,137 +5523,6 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
       else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
     });
     setTimeout(() => inp.focus(), 30);
-  }
-  function hlxOpenAdminLogin() {
-    hlxAdmPrompt('Cấu hình của Admin', 'Nhập mật khẩu Admin', async (val) => {
-      if (HLX_ADMIN_URL) {
-        try { await hlxAdminReq('/login', { pw: String(val) }); } catch (err) { return err.message; }
-        hlxAdminPw = String(val);
-        setTimeout(hlxOpenAdminPanel, 0);
-        return true;
-      }
-      let cfg = hlxFeatCfgGet();
-      try { await hlxFeatPull(); cfg = hlxFeatCfgGet(); } catch (err) {}
-      const ok = cfg.pw ? (await hlxSha256(String(val))) === cfg.pw : String(val) === HLX_ADMIN_DEFAULT_PW;
-      if (!ok) return 'Sai mật khẩu.';
-      setTimeout(hlxOpenAdminPanel, 0);
-      return true;
-    });
-  }
-  function hlxOpenAdminPanel() {
-    hlxAdmEnsureCss();
-    hlxAdmClose();
-    const draft = Object.assign({}, hlxFeatCfgGet().tiers);
-    const overlay = document.createElement('div');
-    overlay.id = 'hlx-adm-overlay';
-    overlay.className = 'hlx-icd-overlay';
-    const box = document.createElement('div');
-    box.id = 'hlx-adm-box';
-    box.className = 'hlx-icd-box hlx-st-box';
-    box.style.width = '720px';
-    box.style.maxWidth = '96vw';
-    box.innerHTML =
-      '<div class="hlx-icd-head"><span>🛠 Cấu hình của Admin</span><span class="hlx-icd-x" id="hlx-adm-x">✕</span></div>' +
-      '<div class="hlx-st-body" style="max-height:68vh;overflow:auto">' +
-      '<div class="hlx-icd-tip" style="padding:0 0 4px">Chọn từng chức năng là <b>Free</b> (mọi máy có bản quyền dùng được) hoặc <b>Pro</b> (chỉ máy có mã Pro). Bản quyền luôn mở. Bấm <b>Lưu lên cloud</b> để áp dụng cho mọi máy, mọi phiên bản.</div>' +
-      '<div id="hlx-adm-list"></div><div class="hlx-adm-msg" id="hlx-adm-msg"></div></div>' +
-      '<div class="hlx-icd-foot" style="justify-content:space-between;gap:6px;flex-wrap:wrap">' +
-      '<span><button type="button" class="hlx-st-btn out" id="hlx-adm-pw">🔑 Đổi mật khẩu</button> <button type="button" class="hlx-st-btn out" id="hlx-adm-reload">⟳ Tải lại từ cloud</button></span>' +
-      '<span><button type="button" class="hlx-st-btn g" id="hlx-adm-save">💾 Lưu lên cloud</button> <button type="button" class="hlx-icd-close" id="hlx-adm-close">Đóng</button></span></div>';
-    document.body.appendChild(overlay);
-    document.body.appendChild(box);
-    hlxKeepAdd(overlay, hlxAdmEnsureCss);
-    hlxKeepAdd(box, hlxAdmEnsureCss);
-    document.addEventListener('keydown', hlxAdmEsc, true);
-    overlay.addEventListener('mousedown', hlxAdmClose);
-    const q = (s) => box.querySelector(s);
-    const msg = q('#hlx-adm-msg');
-    const say = (t, err) => { msg.textContent = t || ''; msg.classList.toggle('err', !!err); };
-    const flash = (btn, text, err) => {
-      if (btn._hlxT) clearTimeout(btn._hlxT);
-      if (btn._hlxOrig === undefined) { btn._hlxOrig = btn.textContent; btn._hlxBg = btn.style.background; }
-      btn.textContent = text;
-      btn.style.background = err ? '#dc2626' : '#16a34a';
-      btn.style.color = '#fff';
-      btn._hlxT = setTimeout(() => {
-        btn.textContent = btn._hlxOrig; btn.style.background = btn._hlxBg; btn.style.color = '';
-        btn._hlxOrig = undefined; btn._hlxT = null;
-      }, 3000);
-    };
-    function render() {
-      const list = q('#hlx-adm-list');
-      list.innerHTML = '';
-      HLX_PAGE_GROUPS.forEach((g) => {
-        const feats = HLX_FEATS.filter((f) => f.pages.indexOf(g.id) !== -1);
-        if (!feats.length) return;
-        const h = document.createElement('div');
-        h.className = 'hlx-adm-grp';
-        h.textContent = g.name;
-        list.appendChild(h);
-        feats.forEach((f) => {
-          const key = f.id + '@' + g.id;
-          const adv = (draft[key] || f.def || 'basic') === 'adv';
-          const row = document.createElement('div');
-          row.className = 'hlx-adm-row';
-          row.innerHTML = '<span class="n"></span><span class="hlx-adm-seg"><button type="button" class="b">Free</button><button type="button" class="a">Pro</button></span>';
-          row.querySelector('.n').textContent = f.name;
-          const bb = row.querySelector('button.b'), ba = row.querySelector('button.a');
-          (adv ? ba : bb).classList.add('on');
-          const set = (v) => { if (v === (f.def || 'basic')) delete draft[key]; else draft[key] = v; say('Có thay đổi chưa lưu.', false); render(); };
-          bb.addEventListener('click', () => set('basic'));
-          ba.addEventListener('click', () => set('adv'));
-          list.appendChild(row);
-        });
-      });
-    }
-    render();
-    q('#hlx-adm-x').addEventListener('click', hlxAdmClose);
-    q('#hlx-adm-close').addEventListener('click', hlxAdmClose);
-    q('#hlx-adm-save').addEventListener('click', async (ev) => {
-      const btn = ev.currentTarget;
-      say('Đang lưu lên cloud…');
-      try {
-        const cfg = Object.assign({}, hlxFeatCfgGet(), { tiers: Object.assign({}, draft) });
-        await hlxFeatPush(cfg);
-        say('Đã lưu và áp dụng cho mọi máy (máy khác nhận trong tối đa 5 phút hoặc khi tải lại trang).');
-        flash(btn, '✔ Đã sao lưu');
-      } catch (err) { say(err && err.message ? err.message : 'Lưu thất bại.', true); flash(btn, '✖ Lỗi', true); }
-    });
-    q('#hlx-adm-reload').addEventListener('click', async (ev) => {
-      const btn = ev.currentTarget;
-      say('Đang tải…');
-      try {
-        await hlxFeatPull();
-        Object.keys(draft).forEach((k) => delete draft[k]);
-        Object.assign(draft, hlxFeatCfgGet().tiers);
-        render();
-        say('Đã tải cấu hình từ cloud.');
-        flash(btn, '✔ Đã phục hồi');
-      } catch (err) { say(err && err.message ? err.message : 'Tải thất bại.', true); flash(btn, '✖ Lỗi', true); }
-    });
-    q('#hlx-adm-pw').addEventListener('click', () => {
-      hlxAdmPrompt('Đổi mật khẩu Admin', 'Nhập mật khẩu mới (tối thiểu 4 ký tự)', async (val) => {
-        const v = String(val);
-        if (v.length < (HLX_ADMIN_URL ? 8 : 4)) return 'Mật khẩu quá ngắn' + (HLX_ADMIN_URL ? ' (ít nhất 8 ký tự).' : '.');
-        try {
-          if (HLX_ADMIN_URL) {
-            await hlxAdminReq('/password', { pw: hlxAdminPw, newPw: v });
-            hlxAdminPw = v;
-            say('Đã đổi mật khẩu trên Cloudflare.');
-            return true;
-          }
-          const cfg = Object.assign({}, hlxFeatCfgGet(), { tiers: Object.assign({}, draft), pw: await hlxSha256(v) });
-          await hlxFeatPush(cfg);
-          say('Đã đổi mật khẩu và lưu lên cloud.');
-          return true;
-        } catch (err) { return err && err.message ? err.message : 'Lưu thất bại.'; }
-      });
-    });
-    hlxFeatPull().then(() => {
-      Object.keys(draft).forEach((k) => delete draft[k]);
-      Object.assign(draft, hlxFeatCfgGet().tiers);
-      render();
-    }).catch(() => say('Không tải được cấu hình từ cloud, đang dùng bản lưu trên máy.', true));
   }
   let hlxFnTimer = null;
   function hlxFnClose() {
@@ -5772,32 +5653,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     reload();
     hlxFnTimer = setInterval(() => { if (document.getElementById('hlx-fn-box')) render(); else hlxFnClose(); }, 3000);
   }
-  function hlxOpenSettingsChooser() {
-    hlxAdmEnsureCss();
-    const ov = document.createElement('div');
-    ov.className = 'hlx-icd-cf-ov';
-    ov.style.zIndex = '1000002';
-    const dlg = document.createElement('div');
-    dlg.className = 'hlx-icd-cf';
-    dlg.style.cssText = 'z-index:1000003;width:400px;max-width:92vw;padding:22px 24px;box-sizing:border-box;';
-    dlg.innerHTML = '<div class="hlx-icd-cf-t" style="font-size:17px;margin-bottom:4px">⚙ Cài đặt</div>' +
-      '<div class="hlx-icd-cf-x" style="margin-bottom:14px;color:#64748b">Chọn mục cần mở</div>' +
-      '<div style="display:flex;flex-direction:column;gap:10px">' +
-      '<button type="button" data-k="sync" style="width:100%;padding:12px 14px;border:0;border-radius:8px;background:#2563eb;color:#fff;font-size:14px;font-weight:700;cursor:pointer;text-align:left">☁ Đồng bộ đám mây</button>' +
-      '<button type="button" data-k="adm" style="width:100%;padding:12px 14px;border:0;border-radius:8px;background:#7c3aed;color:#fff;font-size:14px;font-weight:700;cursor:pointer;text-align:left">🛠 Cấu hình của Admin</button>' +
-      '<button type="button" data-k="no" style="width:100%;padding:9px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#475569;font-size:13px;font-weight:600;cursor:pointer">Đóng</button></div>';
-    document.body.appendChild(ov);
-    document.body.appendChild(dlg);
-    hlxKeepAdd(ov, hlxAdmEnsureCss);
-    hlxKeepAdd(dlg, hlxAdmEnsureCss);
-    const onKey = (e) => { if (e.isTrusted && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
-    const done = () => { hlxKeepDrop(ov); hlxKeepDrop(dlg); ov.remove(); dlg.remove(); document.removeEventListener('keydown', onKey, true); };
-    document.addEventListener('keydown', onKey, true);
-    dlg.querySelector('[data-k="sync"]').addEventListener('click', () => { done(); hlxOpenSettingsDialog(); });
-    dlg.querySelector('[data-k="adm"]').addEventListener('click', () => { done(); hlxOpenAdminLogin(); });
-    dlg.querySelector('[data-k="no"]').addEventListener('click', done);
-    ov.addEventListener('mousedown', done);
-  }
+  function hlxOpenSettingsChooser() { hlxOpenSettingsDialog(); }
 
   function hlxOpenSettingsDialog() {
     hlxStEnsureCss();
@@ -8062,11 +7918,11 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
       subText = lic.expired ? 'Gói Pro đã hết hạn, máy đã về Free' : 'Miễn phí, không cần kích hoạt';
     } else if (lic.valid && !nearExpiryDlg) {
       pill = '<span class="hlx-lic-pill ok"><span>● Đã kích hoạt</span><span class="tier">' + (lic.tier === 'adv' ? 'Pro' : 'Free') + '</span></span>';
-      subText = 'Còn ' + lic.daysLeft + ' ngày · Hết hạn: ' + hlxFormatDate(lic.exp);
+      subText = (lic.daysLeft > 7000 ? '♾️ Kích hoạt vĩnh viễn' : 'Còn ' + lic.daysLeft + ' ngày · Hết hạn: ' + hlxFormatDate(lic.exp));
     } else if (lic.valid && nearExpiryDlg) {
       pill = '<span class="hlx-lic-pill warn">● Sắp hết hạn</span>';
       headCls = ' warn';
-      subText = 'Còn ' + lic.daysLeft + ' ngày · Hết hạn: ' + hlxFormatDate(lic.exp);
+      subText = (lic.daysLeft > 7000 ? '♾️ Kích hoạt vĩnh viễn' : 'Còn ' + lic.daysLeft + ' ngày · Hết hạn: ' + hlxFormatDate(lic.exp));
     } else if (lic.expired) {
       pill = '<span class="hlx-lic-pill bad">● Đã hết hạn</span>';
       headCls = ' bad';
@@ -19255,7 +19111,7 @@ async function banPdfLines(PL, page) {
   const RM_KEY = 'hlx-remind-v1';
   const RM_SLOTS = [{ id: '0700', label: '7h00', start: 7 * 60, end: 7 * 60 + 30, at: '07:00' }, { id: '0730', label: '7h30', start: 7 * 60 + 30, end: 9 * 60, at: '07:30' }];
   const rmRoute = () => /^\/his\/(emergency|ipd)(\/|$)/.test(location.pathname || '');
-  const rmEnabled = () => { try { if (!hlxCan('m_stats', 'menu') || (HLX_ACCESS && !HLX_ACCESS.licensed())) return false; if (typeof hlxGetLicenseStatus === 'function' && !hlxGetLicenseStatus().valid) return false; } catch (e) { return false; } try { if (typeof window.__hlxIsEnabled === 'function' && !window.__hlxIsEnabled()) return false; } catch (e) {} return true; };
+  const rmEnabled = () => { try { if (localStorage.getItem('hlx-work-site') !== '2') return false; if (!hlxCan('m_stats', 'menu') || (HLX_ACCESS && !HLX_ACCESS.licensed())) return false; if (typeof hlxGetLicenseStatus === 'function' && !hlxGetLicenseStatus().valid) return false; } catch (e) { return false; } try { if (typeof window.__hlxIsEnabled === 'function' && !window.__hlxIsEnabled()) return false; } catch (e) {} return true; };
   const rmLastPush = () => {
     let a = null, b = null;
     try { a = JSON.parse(lsGet('hlx-last-push') || 'null'); } catch (e) {}
@@ -19264,6 +19120,7 @@ async function banPdfLines(PL, page) {
     return a || b || null;
   };
   async function rmPush(d, say) {
+    if (localStorage.getItem('hlx-work-site') !== '2') throw new Error('Chỉ cập nhật dữ liệu cho BVĐK Bình Dương CS2');
     if (!stEl) { try { build(); } catch (e) {} }
     const c = await collectSheet(d, say);
     say('Đang gửi lên Google Sheet...');
