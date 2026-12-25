@@ -19,6 +19,16 @@ th{font-size:12px;color:#64748b;text-transform:uppercase}small{display:block;col
 .tag{padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;background:#e2e8f0}
 .pro{background:#dcfce7;color:#166534}.trial{background:#fef3c7;color:#92400e}
 td button{padding:4px 9px;font-size:12.5px;margin-right:4px}
+.grp{display:flex;align-items:center;gap:8px;margin:18px 0 8px;font-weight:700;color:#1e3a8a}.grp span{flex:1}
+.grp button{padding:3px 10px;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:8px}
+.feat{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 12px;border:1px solid #e2e8f0;border-radius:10px}
+.feat>span:first-child{flex:1}.feat.isPro{border-color:#c4b5fd;background:#f5f3ff}
+.seg{display:flex;flex:none;background:#e2e8f0;border-radius:9px;padding:3px}
+.seg button{border:0;background:none;padding:4px 14px;border-radius:7px;font-weight:700;color:#64748b}
+.seg button.on.basic{background:#16a34a;color:#fff}.seg button.on.adv{background:#7c3aed;color:#fff}
+.savebar{position:sticky;bottom:0;align-items:center;flex-wrap:wrap;margin:14px -16px -16px;padding:12px 16px;background:#fff;border-top:1px solid #e2e8f0;border-radius:0 0 12px 12px}
+#save.dirty{background:#ea580c;border-color:#ea580c}
 </style></head><body>
 <header><span>🔑 Helixfast · Quản lý máy</span><button id="out" hidden>Đăng xuất</button></header>
 <main>
@@ -34,7 +44,7 @@ td button{padding:4px 9px;font-size:12.5px;margin-right:4px}
 <div class="card" style="margin-top:16px;padding:16px">
 <b>🛠 Cấu hình Free / Pro</b><small>Bấm Lưu để áp dụng cho mọi máy (tối đa 5 phút).</small>
 <div id="feats"></div>
-<div class="bar"><button class="p" id="save">💾 Lưu cấu hình</button><button id="cfgload">⟳ Tải lại cấu hình</button><button id="chpw">🔑 Đổi mật khẩu</button><span id="msg"></span></div>
+<div class="bar savebar"><button class="p" id="save">💾 Lưu cấu hình</button><button id="cfgload">⟳ Tải lại cấu hình</button><button id="chpw">🔑 Đổi mật khẩu</button><span id="msg"></span></div>
 </div>
 </section>
 </main>
@@ -91,31 +101,46 @@ function draw() {
   });
 }
 const [GROUPS, FEATS] = [[["exam","Khám bệnh (/his/medical-examination)"],["ipd","Nội trú (/his/ipd)"],["emerg","Cấp cứu (/his/emergency)"],["other","Các trang khác"],["menu","Menu chuột phải và chức năng chính"]],[["exam_auto","Tự điền / tự bấm khi khám (triệu chứng, Bắt đầu khám, chọn thuốc đầu, phân trang...)",["exam","ipd","emerg","other"],"basic"],["quick","Chọn nhanh Toàn thân, Các bộ phận, CLS, Hướng điều trị",["exam","ipd","emerg"],"basic"],["cap","Tự viết hoa chữ đầu dòng",["exam","ipd","emerg"],"basic"],["icdfill","Tự điền Chẩn đoán ra viện / ICD từ Chẩn đoán ban đầu",["exam","ipd","emerg"],"basic"],["icdname","Đổi tên ICD mặc định (tự thay tên ICD theo bảng quy tắc)",["exam","ipd","emerg","other"],"basic"],["ipdsync","Tự đồng bộ triệu chứng ↔ Toàn thân/Bộ phận",["ipd","emerg"],"basic"],["ipdvitals","Nội trú: nút \"In phiếu theo dõi chức năng sống\" (in bảng theo dõi từ danh sách bệnh nhân)",["ipd"],"basic"],["benhan","Tab Bệnh án (vỏ bệnh án) tự điền + nút chọn nhanh",["ipd"],"basic"],["benhan_nt","Khám bệnh: popup Bệnh án ngoại trú tự điền từ tab Khám bệnh",["exam"],"basic"],["ipdtreat","Xuất viện nội trú: nút chọn nhanh Phương pháp điều trị, điền sẵn \"Nội khoa\"",["ipd"],"basic"],["rx","Kê đơn: liều dùng, cách dùng tự động, sắp xếp thuốc",["exam","ipd","emerg","other"],"basic"],["history","Popup lịch sử khám",["exam","ipd","emerg","other"],"basic"],["room","Chọn phòng nhanh / ghim phòng / tự bấm Tìm kiếm",["other","exam"],"basic"],["misc","Tiện ích chung (cuộn lên đầu, con trỏ tay, kéo cột, in...)",["exam","ipd","emerg","other"],"basic"],["m_site","Chọn cơ sở làm việc",["menu"],"basic"],["m_dose","Liều dùng tự động (mở bảng cấu hình)",["menu"],"basic"],["m_route","Cách dùng (mở bảng cấu hình)",["menu"],"basic"],["m_update","Cập nhật",["menu"],"basic"],["m_stats","Thống kê số liệu KCB",["menu"],"adv"],["m_icd","Đổi tên ICD mặc định (mở bảng quy tắc)",["menu"],"adv"],["m_xt","Chống xuất toán BHYT",["menu"],"adv"],["m_ban","Bệnh án ngoại trú: DS làm bệnh án và nút In BANT",["menu"],"adv"],["m_cfg","Cài đặt (gồm Cấu hình của Admin)",["menu"],"adv"],["m_list","Chức năng của công cụ",["menu"],"adv"],["clsqs","Thanh lọc nhanh chỉ định cận lâm sàng",["exam","ipd","emerg","other"],"basic"],["rowfmt","Định dạng danh sách bệnh nhân",["exam","ipd","emerg","other"],"basic"],["rxdv","Nút Kê toa DV của BSDHA",["exam","ipd","emerg","other"],"basic"]]];
-let tiers = {};
+let tiers = {}, saved = '{}';
+const snap = () => JSON.stringify(Object.entries(tiers).sort());
+const setTier = (key, v, def) => { if (v === def) delete tiers[key]; else tiers[key] = v; };
+function mark(text) {
+  const dirty = snap() !== saved;
+  $('save').classList.toggle('dirty', dirty);
+  $('msg').textContent = text ?? (dirty ? '● Có thay đổi chưa lưu' : '');
+}
 function drawFeats() {
   $('feats').textContent = '';
   GROUPS.forEach(([g, title]) => {
     const fs = FEATS.filter((f) => f[2].includes(g));
     if (!fs.length) return;
-    const box = el('details'); box.append(el('summary', title));
-    box.style.margin = '8px 0';
-    fs.forEach(([id, name, , def]) => {
-      const key = id + '@' + g, row = el('label'), sel = el('select');
-      row.style.cssText = 'display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #e2e8f0';
-      sel.append(new Option('Free', 'basic'), new Option('Pro', 'adv'));
-      sel.value = tiers[key] || def;
-      sel.onchange = () => { if (sel.value === def) delete tiers[key]; else tiers[key] = sel.value; $('msg').textContent = 'Có thay đổi chưa lưu.'; };
-      row.append(el('span', name), sel); box.append(row);
+    const head = el('div', '', 'grp'), grid = el('div', '', 'grid');
+    const pro = fs.filter(([id, , , def]) => (tiers[id + '@' + g] || def) === 'adv').length;
+    head.append(el('span', title + ' · ' + pro + '/' + fs.length + ' Pro'));
+    [['basic', 'Tất cả Free'], ['adv', 'Tất cả Pro']].forEach(([v, label]) => {
+      const b = el('button', label);
+      b.onclick = () => { fs.forEach(([id, , , def]) => setTier(id + '@' + g, v, def)); drawFeats(); mark(); };
+      head.append(b);
     });
-    $('feats').append(box);
+    fs.forEach(([id, name, , def]) => {
+      const key = id + '@' + g, cur = tiers[key] || def, row = el('div', '', 'feat' + (cur === 'adv' ? ' isPro' : '')), seg = el('span', '', 'seg');
+      [['basic', 'Free'], ['adv', 'Pro']].forEach(([v, label]) => {
+        const b = el('button', label, v === cur ? 'on ' + v : '');
+        b.setAttribute('aria-pressed', String(v === cur));
+        b.onclick = () => { setTier(key, v, def); drawFeats(); mark(); };
+        seg.append(b);
+      });
+      row.append(el('span', name), seg); grid.append(row);
+    });
+    $('feats').append(head, grid);
   });
 }
 async function loadCfg() {
   const c = await (await fetch(API + '/config', { cache: 'no-store' })).json();
-  tiers = c.tiers || {}; drawFeats();
-  $('msg').textContent = c.tiers ? '' : 'Máy chủ chưa có cấu hình, đang hiện mặc định.';
+  tiers = c.tiers || {}; saved = snap(); drawFeats();
+  mark(c.tiers ? '' : 'Máy chủ chưa có cấu hình, đang hiện mặc định.');
 }
-$('save').onclick = () => run(async () => { await api('/save', { tiers }); $('msg').textContent = '✔ Đã lưu.'; });
+$('save').onclick = () => run(async () => { await api('/save', { tiers }); saved = snap(); mark('✔ Đã lưu'); });
 $('cfgload').onclick = () => run(loadCfg);
 $('chpw').onclick = () => run(async () => {
   const newPw = prompt('Mật khẩu mới (ít nhất 8 ký tự)');
