@@ -2,48 +2,88 @@
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Helixfast · Quản lý máy</title>
 <style>
-body{font:14px system-ui,sans-serif;margin:0;padding:16px;background:#f1f5f9;color:#0f172a}
-input,button{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid #cbd5e1}
-button{cursor:pointer;background:#fff}button.p{background:#2563eb;color:#fff;border-color:#2563eb}
-.x{overflow-x:auto;background:#fff;border-radius:10px;margin-top:12px}
-table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:left}
+*{box-sizing:border-box}body{font:14px/1.45 system-ui,sans-serif;margin:0;background:#f1f5f9;color:#0f172a}
+header{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;padding:14px 20px;font-size:17px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+main{max-width:1200px;margin:0 auto;padding:16px}[hidden]{display:none!important}
+input,button{font:inherit;padding:8px 11px;border-radius:9px;border:1px solid #cbd5e1;background:#fff}button{cursor:pointer}
+.p{background:#2563eb;color:#fff;border-color:#2563eb;font-weight:700}
+.card{background:#fff;border-radius:12px;box-shadow:0 1px 4px #0f172a1a}
+#login{max-width:360px;margin:12vh auto;padding:22px;display:grid;gap:12px}
+.pw{display:flex;gap:6px}.pw input{flex:1;min-width:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stats button{text-align:left;padding:12px 16px;border:2px solid transparent}.stats button.on{border-color:#2563eb}
+.stats b{display:block;font-size:24px}
+.bar{display:flex;gap:8px;margin:12px 0}.bar input{flex:1}
+.x{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:left;white-space:nowrap}
+th{font-size:12px;color:#64748b;text-transform:uppercase}small{display:block;color:#64748b}
+.tag{padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;background:#e2e8f0}
+.pro{background:#dcfce7;color:#166534}.trial{background:#fef3c7;color:#92400e}
+td button{padding:4px 9px;font-size:12.5px;margin-right:4px}
 </style></head><body>
-<h2>🔑 Helixfast · Quản lý máy</h2>
-<input id="pw" type="password" placeholder="Mật khẩu Admin"> <button class="p" id="go">Xem danh sách</button>
-<input id="q" placeholder="Tìm tên, mã máy…"> <span id="sum"></span>
-<div class="x"><table><thead><tr><th>Mã máy</th><th>Người sở hữu</th><th>Tài khoản HIS</th><th>Bắt đầu dùng</th><th>Gói</th><th>Dùng thử Pro</th><th>Hạn dùng</th><th>Thấy lần cuối</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<header><span>🔑 Helixfast · Quản lý máy</span><button id="out" hidden>Đăng xuất</button></header>
+<main>
+<form id="login" class="card">
+<b>Đăng nhập Admin</b>
+<div class="pw"><input id="pw" type="password" placeholder="Mật khẩu" autocomplete="current-password" required autofocus><button type="button" id="eye" aria-label="Hiện mật khẩu">👁</button></div>
+<button class="p" id="go">Đăng nhập</button><span id="err" style="color:#dc2626"></span>
+</form>
+<section id="app" hidden>
+<div class="stats" id="stats"></div>
+<div class="bar"><input id="q" placeholder="Tìm theo mã máy, người sở hữu, tài khoản HIS…"><button id="reload">⟳ Tải lại</button></div>
+<div class="card x"><table><thead><tr><th>Máy / Người sở hữu</th><th>Gói</th><th>Hạn dùng</th><th>Dùng thử</th><th>Hoạt động</th><th>Thao tác</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+</main>
 <script>
 const API = 'https://helixfast-admin.dhabolero.workers.dev';
 const $ = (id) => document.getElementById(id);
-const PLAN = { pro: 'Pro (đã trả)', gift: 'Pro (tặng)', trial: 'Pro dùng thử', manual: 'Pro (mã tay)' };
-let list = [];
+const PLAN = { pro: 'Pro · đã trả', gift: 'Pro · tặng', trial: 'Dùng thử', manual: 'Pro · mã tay' };
+let list = [], filter = 'all';
 const day = (s) => (s ? s.split('-').reverse().join('/') : '');
+const kind = (d) => (d.exp > Date.now() / 1000 ? (d.plan === 'trial' ? 'trial' : 'pro') : 'free');
 async function api(path, body) {
   const r = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pw: $('pw').value, ...body }) });
   const j = await r.json();
   if (!r.ok) throw new Error(j.error);
   return j;
 }
-const load = async () => { list = (await api('/devices')).list; draw(); };
+const load = async () => { list = (await api('/devices')).list.sort((a, b) => String(b.seen).localeCompare(String(a.seen))); draw(); };
 const run = (f) => f().catch((e) => alert(e.message));
+const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text ?? ''; if (cls) e.className = cls; return e; };
 function draw() {
-  const q = $('q').value.toLowerCase(), t = Date.now() / 1000;
+  $('stats').textContent = '';
+  [['all', 'Tất cả máy'], ['pro', 'Pro'], ['trial', 'Đang dùng thử'], ['free', 'Free']].forEach(([k, label]) => {
+    const b = el('button', label, 'card' + (filter === k ? ' on' : ''));
+    b.append(el('b', list.filter((d) => k === 'all' || kind(d) === k).length));
+    b.onclick = () => { filter = k; draw(); };
+    $('stats').append(b);
+  });
+  const q = $('q').value.toLowerCase(), now = Date.now() / 1000;
   $('rows').textContent = '';
-  $('sum').textContent = list.length + ' máy, ' + list.filter((d) => d.exp > t).length + ' Pro';
-  list.filter((d) => (d.mid + d.name + d.user).toLowerCase().includes(q)).forEach((d) => {
-    const tr = $('rows').insertRow(), pro = d.exp > t;
-    [d.mid, d.name || '(chưa đặt)', d.user, day(d.first), pro ? PLAN[d.plan] : 'Free', d.trial ? 'Đã dùng ' + day(d.trialAt) : 'Chưa',
-      pro ? new Date(d.exp * 1000).toLocaleDateString('vi-VN') + ' · còn ' + Math.ceil((d.exp - t) / 86400) + ' ngày' : '', day(d.seen)]
-      .forEach((v) => { tr.insertCell().textContent = v || ''; });
+  list.filter((d) => (filter === 'all' || kind(d) === filter) && [d.mid, d.name, d.user].join(' ').toLowerCase().includes(q)).forEach((d) => {
+    const tr = $('rows').insertRow(), k = kind(d), on = k !== 'free';
+    const cell = (main, sub) => { const td = tr.insertCell(); td.append(main); if (sub) td.append(el('small', sub)); return td; };
+    cell(el('b', d.name || '(chưa đặt tên)'), d.mid + (d.user ? ' · ' + d.user : ''));
+    cell(el('span', on ? PLAN[d.plan] : 'Free', 'tag ' + (on ? k : '')), d.paid > 0 ? 'Đã trả một phần: ' + d.paid.toLocaleString('vi-VN') + 'đ' : '');
+    cell(on ? new Date(d.exp * 1000).toLocaleDateString('vi-VN') : '—', on ? 'còn ' + Math.ceil((d.exp - now) / 86400) + ' ngày' : '');
+    cell(d.trial ? 'Đã dùng' : 'Chưa', day(d.trialAt));
+    cell(day(d.seen), d.first ? 'từ ' + day(d.first) : '');
     const td = tr.insertCell();
-    const add = (label, f) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => run(f); td.append(b, ' '); };
+    const add = (label, f) => { const b = el('button', label); b.onclick = () => run(f); td.append(b); };
     const act = async (action, extra) => { await api('/device', { mid: d.mid, action, ...extra }); await load(); };
-    add('Đặt tên', async () => { const name = prompt('Tên người sở hữu', d.name || ''); if (name !== null) await act('name', { name }); });
-    add('Tặng Pro 1 năm', async () => { if (confirm('Tặng thêm 1 năm Pro cho ' + d.mid + '?')) await act('gift'); });
-    if (pro) add('Lấy mã', async () => { prompt('Mã kích hoạt của ' + d.mid + ' (chép gửi khách)', (await api('/device', { mid: d.mid, action: 'code' })).code); });
-    if (pro) add('Về Free', async () => { if (confirm('Thu hồi Pro của ' + d.mid + '?')) await act('revoke'); });
+    add('✏️ Tên', async () => { const name = prompt('Tên người sở hữu', d.name || ''); if (name !== null) await act('name', { name }); });
+    add('🎁 +1 năm', async () => { if (confirm('Tặng thêm 1 năm Pro cho ' + (d.name || d.mid) + '?')) await act('gift'); });
+    if (on) add('Lấy mã', async () => { prompt('Mã kích hoạt của ' + d.mid, (await api('/device', { mid: d.mid, action: 'code' })).code); });
+    if (on) add('Về Free', async () => { if (confirm('Thu hồi Pro của ' + (d.name || d.mid) + '?')) await act('revoke'); });
   });
 }
-$('go').onclick = () => run(load);
+const show = (inside) => { $('login').hidden = inside; $('app').hidden = !inside; $('out').hidden = !inside; };
+$('login').onsubmit = async (e) => {
+  e.preventDefault(); $('err').textContent = ''; $('go').disabled = true;
+  try { await load(); show(true); } catch (x) { $('err').textContent = x.message; }
+  $('go').disabled = false;
+};
+$('eye').onclick = () => { $('pw').type = $('pw').type === 'password' ? 'text' : 'password'; };
+$('out').onclick = () => { $('pw').value = ''; list = []; $('rows').textContent = ''; show(false); };
 $('q').oninput = draw;
+$('reload').onclick = () => run(load);
 </script></body></html>
