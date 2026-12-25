@@ -72,7 +72,6 @@ function draw() {
     const act = async (action, extra) => { await api('/device', { mid: d.mid, action, ...extra }); await load(); };
     add('✏️ Tên', async () => { const name = prompt('Tên người sở hữu', d.name || ''); if (name !== null) await act('name', { name }); });
     add('🎁 +1 năm', async () => { if (confirm('Tặng thêm 1 năm Pro cho ' + (d.name || d.mid) + '?')) await act('gift'); });
-    if (on) add('Lấy mã', async () => { prompt('Mã kích hoạt của ' + d.mid, (await api('/device', { mid: d.mid, action: 'code' })).code); });
     if (on) add('Về Free', async () => { if (confirm('Thu hồi Pro của ' + (d.name || d.mid) + '?')) await act('revoke'); });
   });
 }
