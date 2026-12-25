@@ -31,6 +31,11 @@ td button{padding:4px 9px;font-size:12.5px;margin-right:4px}
 <div class="stats" id="stats"></div>
 <div class="bar"><input id="q" placeholder="Tìm theo mã máy, người sở hữu, tài khoản HIS…"><button id="reload">⟳ Tải lại</button></div>
 <div class="card x"><table><thead><tr><th>Máy / Người sở hữu</th><th>Gói</th><th>Hạn dùng</th><th>Dùng thử</th><th>Hoạt động</th><th>Thao tác</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="card" style="margin-top:16px;padding:16px">
+<b>🛠 Cấu hình Free / Pro</b><small>Bấm Lưu để áp dụng cho mọi máy (tối đa 5 phút).</small>
+<div id="feats"></div>
+<div class="bar"><button class="p" id="save">💾 Lưu cấu hình</button><button id="cfgload">⟳ Tải lại cấu hình</button><button id="chpw">🔑 Đổi mật khẩu</button><span id="msg"></span></div>
+</div>
 </section>
 </main>
 <script>
@@ -49,6 +54,14 @@ async function api(path, body) {
 const load = async () => { list = (await api('/devices')).list.sort((a, b) => String(b.seen).localeCompare(String(a.seen))); draw(); };
 const run = (f) => f().catch((e) => alert(e.message));
 const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text ?? ''; if (cls) e.className = cls; return e; };
+const YEAR = 365 * 86400;
+const forever = (d) => d.exp > Date.now() / 1000 + 20 * YEAR;
+async function lifetime(d) {
+  if (!confirm('Kích hoạt vĩnh viễn cho ' + (d.name || d.mid) + '?')) return;
+  await api('/device', { mid: d.mid, action: 'lifetime' });
+  await load();
+  if (!forever(list.find((x) => x.mid === d.mid) || d)) alert('Chưa được. Hãy cập nhật Worker (thêm dòng lifetime), đợi 1 phút rồi thử lại.');
+}
 function draw() {
   $('stats').textContent = '';
   [['all', 'Tất cả máy'], ['pro', 'Pro'], ['trial', 'Đang dùng thử'], ['free', 'Free']].forEach(([k, label]) => {
@@ -64,7 +77,8 @@ function draw() {
     const cell = (main, sub) => { const td = tr.insertCell(); td.append(main); if (sub) td.append(el('small', sub)); return td; };
     cell(el('b', d.name || '(chưa đặt tên)'), d.mid + (d.user ? ' · ' + d.user : ''));
     cell(el('span', on ? PLAN[d.plan] : 'Free', 'tag ' + (on ? k : '')), d.paid > 0 ? 'Đã trả một phần: ' + d.paid.toLocaleString('vi-VN') + 'đ' : '');
-    cell(on ? new Date(d.exp * 1000).toLocaleDateString('vi-VN') : '—', on ? 'còn ' + Math.ceil((d.exp - now) / 86400) + ' ngày' : '');
+    const ever = forever(d);
+    cell(ever ? '♾️ Vĩnh viễn' : on ? new Date(d.exp * 1000).toLocaleDateString('vi-VN') : '—', on && !ever ? 'còn ' + Math.ceil((d.exp - now) / 86400) + ' ngày' : '');
     cell(d.trial ? 'Đã dùng' : 'Chưa', day(d.trialAt));
     cell(day(d.seen), d.first ? 'từ ' + day(d.first) : '');
     const td = tr.insertCell();
@@ -72,13 +86,46 @@ function draw() {
     const act = async (action, extra) => { await api('/device', { mid: d.mid, action, ...extra }); await load(); };
     add('✏️ Tên', async () => { const name = prompt('Tên người sở hữu', d.name || ''); if (name !== null) await act('name', { name }); });
     add('🎁 +1 năm', async () => { if (confirm('Tặng thêm 1 năm Pro cho ' + (d.name || d.mid) + '?')) await act('gift'); });
+    if (!ever) add('♾️ Vĩnh viễn', () => lifetime(d));
     if (on) add('Về Free', async () => { if (confirm('Thu hồi Pro của ' + (d.name || d.mid) + '?')) await act('revoke'); });
   });
 }
+const [GROUPS, FEATS] = [[["exam","Khám bệnh (/his/medical-examination)"],["ipd","Nội trú (/his/ipd)"],["emerg","Cấp cứu (/his/emergency)"],["other","Các trang khác"],["menu","Menu chuột phải và chức năng chính"]],[["exam_auto","Tự điền / tự bấm khi khám (triệu chứng, Bắt đầu khám, chọn thuốc đầu, phân trang...)",["exam","ipd","emerg","other"],"basic"],["quick","Chọn nhanh Toàn thân, Các bộ phận, CLS, Hướng điều trị",["exam","ipd","emerg"],"basic"],["cap","Tự viết hoa chữ đầu dòng",["exam","ipd","emerg"],"basic"],["icdfill","Tự điền Chẩn đoán ra viện / ICD từ Chẩn đoán ban đầu",["exam","ipd","emerg"],"basic"],["icdname","Đổi tên ICD mặc định (tự thay tên ICD theo bảng quy tắc)",["exam","ipd","emerg","other"],"basic"],["ipdsync","Tự đồng bộ triệu chứng ↔ Toàn thân/Bộ phận",["ipd","emerg"],"basic"],["ipdvitals","Nội trú: nút \"In phiếu theo dõi chức năng sống\" (in bảng theo dõi từ danh sách bệnh nhân)",["ipd"],"basic"],["benhan","Tab Bệnh án (vỏ bệnh án) tự điền + nút chọn nhanh",["ipd"],"basic"],["benhan_nt","Khám bệnh: popup Bệnh án ngoại trú tự điền từ tab Khám bệnh",["exam"],"basic"],["ipdtreat","Xuất viện nội trú: nút chọn nhanh Phương pháp điều trị, điền sẵn \"Nội khoa\"",["ipd"],"basic"],["rx","Kê đơn: liều dùng, cách dùng tự động, sắp xếp thuốc",["exam","ipd","emerg","other"],"basic"],["history","Popup lịch sử khám",["exam","ipd","emerg","other"],"basic"],["room","Chọn phòng nhanh / ghim phòng / tự bấm Tìm kiếm",["other","exam"],"basic"],["misc","Tiện ích chung (cuộn lên đầu, con trỏ tay, kéo cột, in...)",["exam","ipd","emerg","other"],"basic"],["m_site","Chọn cơ sở làm việc",["menu"],"basic"],["m_dose","Liều dùng tự động (mở bảng cấu hình)",["menu"],"basic"],["m_route","Cách dùng (mở bảng cấu hình)",["menu"],"basic"],["m_update","Cập nhật",["menu"],"basic"],["m_stats","Thống kê số liệu KCB",["menu"],"adv"],["m_icd","Đổi tên ICD mặc định (mở bảng quy tắc)",["menu"],"adv"],["m_xt","Chống xuất toán BHYT",["menu"],"adv"],["m_ban","Bệnh án ngoại trú: DS làm bệnh án và nút In BANT",["menu"],"adv"],["m_cfg","Cài đặt (gồm Cấu hình của Admin)",["menu"],"adv"],["m_list","Chức năng của công cụ",["menu"],"adv"],["clsqs","Thanh lọc nhanh chỉ định cận lâm sàng",["exam","ipd","emerg","other"],"basic"],["rowfmt","Định dạng danh sách bệnh nhân",["exam","ipd","emerg","other"],"basic"],["rxdv","Nút Kê toa DV của BSDHA",["exam","ipd","emerg","other"],"basic"]]];
+let tiers = {};
+function drawFeats() {
+  $('feats').textContent = '';
+  GROUPS.forEach(([g, title]) => {
+    const fs = FEATS.filter((f) => f[2].includes(g));
+    if (!fs.length) return;
+    const box = el('details'); box.append(el('summary', title));
+    box.style.margin = '8px 0';
+    fs.forEach(([id, name, , def]) => {
+      const key = id + '@' + g, row = el('label'), sel = el('select');
+      row.style.cssText = 'display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #e2e8f0';
+      sel.append(new Option('Free', 'basic'), new Option('Pro', 'adv'));
+      sel.value = tiers[key] || def;
+      sel.onchange = () => { if (sel.value === def) delete tiers[key]; else tiers[key] = sel.value; $('msg').textContent = 'Có thay đổi chưa lưu.'; };
+      row.append(el('span', name), sel); box.append(row);
+    });
+    $('feats').append(box);
+  });
+}
+async function loadCfg() {
+  const c = await (await fetch(API + '/config', { cache: 'no-store' })).json();
+  tiers = c.tiers || {}; drawFeats();
+  $('msg').textContent = c.tiers ? '' : 'Máy chủ chưa có cấu hình, đang hiện mặc định.';
+}
+$('save').onclick = () => run(async () => { await api('/save', { tiers }); $('msg').textContent = '✔ Đã lưu.'; });
+$('cfgload').onclick = () => run(loadCfg);
+$('chpw').onclick = () => run(async () => {
+  const newPw = prompt('Mật khẩu mới (ít nhất 8 ký tự)');
+  if (!newPw) return;
+  await api('/password', { newPw }); $('pw').value = newPw; alert('Đã đổi mật khẩu.');
+});
 const show = (inside) => { $('login').hidden = inside; $('app').hidden = !inside; $('out').hidden = !inside; };
 $('login').onsubmit = async (e) => {
   e.preventDefault(); $('err').textContent = ''; $('go').disabled = true;
-  try { await load(); show(true); } catch (x) { $('err').textContent = x.message; }
+  try { await load(); await loadCfg(); show(true); } catch (x) { $('err').textContent = x.message; }
   $('go').disabled = false;
 };
 $('eye').onclick = () => { $('pw').type = $('pw').type === 'password' ? 'text' : 'password'; };
