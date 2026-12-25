@@ -492,6 +492,17 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
   }
 
   function hlxParseLicenseToken(token) {
+    // mã ngắn: "1" + 4 ký tự ngày hết hạn + 16 ký tự chữ ký; mã cũ (dài, có dấu chấm) đọc như trước
+    const s = String(token || '').replace(/[\s-]/g, '').toLowerCase();
+    if (/^1[0-9a-z]{4}[0-9a-f]{16}$/.test(s)) {
+      const body = s.slice(0, 5);
+      if (hlxHmacSha256Hex(HELIXFAST_LICENSE_SECRET, hlxGetMachineCode() + '|' + body).slice(0, 16) !== s.slice(5)) {
+        return { ok: false, reason: 'Mã kích hoạt sai hoặc dành cho máy khác.' };
+      }
+      const exp = parseInt(body.slice(1), 36) * 86400 + 61199; // 23:59:59 giờ Việt Nam
+      if (Date.now() / 1000 > exp) return { ok: false, reason: 'Mã kích hoạt đã HẾT HẠN.', exp: exp };
+      return { ok: true, exp: exp, tier: 'adv' };
+    }
     if (!token || typeof token !== 'string' || token.indexOf('.') === -1) {
       return { ok: false, reason: 'Mã kích hoạt không đúng định dạng.' };
     }
@@ -528,6 +539,10 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
 
   var hlxLicCache = null;
   function hlxGetLicenseStatus() {
+    const r = hlxPaidStatus();
+    return r.valid ? r : { valid: true, free: true, tier: 'basic', daysLeft: 9999, exp: r.exp, expired: r.expired, reason: r.reason };
+  }
+  function hlxPaidStatus() {
     let tk = null;
     try { tk = localStorage.getItem(HELIXFAST_LICENSE_TOKEN_KEY); } catch (err) {}
     const now = Date.now();
@@ -5528,7 +5543,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     box.innerHTML =
       '<div class="hlx-icd-head"><span>🛠 Cấu hình của Admin</span><span class="hlx-icd-x" id="hlx-adm-x">✕</span></div>' +
       '<div class="hlx-st-body" style="max-height:68vh;overflow:auto">' +
-      '<div class="hlx-icd-tip" style="padding:0 0 4px">Chọn từng chức năng là <b>Cơ bản</b> (mọi máy có bản quyền dùng được) hoặc <b>Nâng cao</b> (chỉ máy có mã Nâng cao). Bản quyền luôn mở. Bấm <b>Lưu lên cloud</b> để áp dụng cho mọi máy, mọi phiên bản.</div>' +
+      '<div class="hlx-icd-tip" style="padding:0 0 4px">Chọn từng chức năng là <b>Free</b> (mọi máy có bản quyền dùng được) hoặc <b>Pro</b> (chỉ máy có mã Pro). Bản quyền luôn mở. Bấm <b>Lưu lên cloud</b> để áp dụng cho mọi máy, mọi phiên bản.</div>' +
       '<div id="hlx-adm-list"></div><div class="hlx-adm-msg" id="hlx-adm-msg"></div></div>' +
       '<div class="hlx-icd-foot" style="justify-content:space-between;gap:6px;flex-wrap:wrap">' +
       '<span><button type="button" class="hlx-st-btn out" id="hlx-adm-pw">🔑 Đổi mật khẩu</button> <button type="button" class="hlx-st-btn out" id="hlx-adm-reload">⟳ Tải lại từ cloud</button></span>' +
@@ -5568,7 +5583,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
           const adv = (draft[key] || f.def || 'basic') === 'adv';
           const row = document.createElement('div');
           row.className = 'hlx-adm-row';
-          row.innerHTML = '<span class="n"></span><span class="hlx-adm-seg"><button type="button" class="b">Cơ bản</button><button type="button" class="a">Nâng cao</button></span>';
+          row.innerHTML = '<span class="n"></span><span class="hlx-adm-seg"><button type="button" class="b">Free</button><button type="button" class="a">Pro</button></span>';
           row.querySelector('.n').textContent = f.name;
           const bb = row.querySelector('button.b'), ba = row.querySelector('button.a');
           (adv ? ba : bb).classList.add('on');
@@ -5711,7 +5726,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
           c.querySelector('.hlx-fn-colh span').textContent = title;
           return c;
         };
-        const cb = mk('b', 'Cơ bản'), ca = mk('a', 'Nâng cao');
+        const cb = mk('b', 'Free'), ca = mk('a', 'Pro');
         let cntB = 0, cntA = 0;
         feats.forEach((f) => {
           const adv = hlxFeatTier(f.id, g.id) === 'adv';
@@ -5723,7 +5738,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
           if (adv && !advOn) {
             const lock = document.createElement('span');
             lock.className = 'hlx-fn-lock';
-            lock.textContent = '🔒 máy này chưa có mã Nâng cao';
+            lock.textContent = '🔒 máy này chưa có mã Pro';
             n.appendChild(lock);
           }
           it.appendChild(n);
@@ -5743,8 +5758,8 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
         list.appendChild(cols);
       });
       q('#hlx-fn-sum').innerHTML = '<div class="hlx-fn-sum"><span>Helixfast <b>v' + HELIXFAST_VERSION + '</b></span>' +
-        '<span class="hlx-fn-pill k">Đã kích hoạt: ' + (advOn ? 'Nâng cao' : 'Cơ bản') + '</span>' +
-        '<span class="hlx-fn-pill b">Cơ bản: ' + nb + ' mục</span><span class="hlx-fn-pill a">Nâng cao: ' + na + ' mục</span></div>';
+        '<span class="hlx-fn-pill k">Đã kích hoạt: ' + (advOn ? 'Pro' : 'Free') + '</span>' +
+        '<span class="hlx-fn-pill b">Free: ' + nb + ' mục</span><span class="hlx-fn-pill a">Pro: ' + na + ' mục</span></div>';
     }
     render();
     const reload = async () => {
@@ -5976,7 +5991,9 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
       { ico: '🧩', label: 'Chức năng của công cụ', feat: 'm_list', c: 'teal', fn: () => hlxOpenFeatureList() },
     ];
     const licOk = (() => { try { return !!hlxGetLicenseStatus().valid; } catch (err) { return false; } })();
-    items.filter(Boolean).forEach((it) => {
+    const isPro = (it) => !!it.feat && hlxFeatTier(it.feat, 'menu') === 'adv';
+    const real = items.filter((it) => it && it !== 'sep');
+    real.filter((it) => !isPro(it)).concat(['sep'], real.filter(isPro)).forEach((it) => {
       if (it === 'sep') {
         const sp = document.createElement('div');
         sp.className = 'hlx-cm-sep';
@@ -5989,7 +6006,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
       btn.setAttribute('data-c', it.c);
       if (locked) {
         btn.disabled = true;
-        btn.title = licOk ? 'Cần mã Nâng cao để dùng chức năng này' : 'Cần kích hoạt bản quyền để dùng chức năng này';
+        btn.title = licOk ? 'Cần mã Pro để dùng chức năng này' : 'Cần kích hoạt bản quyền để dùng chức năng này';
         btn.style.setProperty('opacity', '0.35', 'important');
         btn.style.setProperty('cursor', 'not-allowed', 'important');
         btn.style.setProperty('filter', 'grayscale(1)', 'important');
@@ -6002,6 +6019,12 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
       lbl.textContent = it.label;
       btn.appendChild(ico);
       btn.appendChild(lbl);
+      if (isPro(it)) {
+        const tag = document.createElement('span');
+        tag.textContent = 'PRO';
+        tag.style.cssText = 'margin-left:auto;padding:1px 6px;border-radius:6px;background:#7c3aed;color:#fff;font-size:10px;font-weight:700';
+        btn.appendChild(tag);
+      }
       if (it.badge) {
         const bd = document.createElement('span');
         bd.className = 'hlx-cm-badge';
@@ -7430,7 +7453,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     const v = hlxFeatCfgGet().tiers[feat + '@' + group];
     return v === 'adv' || v === 'basic' ? v : hlxFeatDef(feat);
   }
-  // chức năng không gắn với trang: chỉ xét cấp Cơ bản / Nâng cao
+  // chức năng không gắn với trang: chỉ xét cấp Free / Pro
   function hlxTierOk(feat, group) { return hlxFeatTier(feat, group || hlxPageGroup()) === 'basic' || hlxAdvancedOn(); }
   function hlxMenuOn(feat) { return hlxTierOk(feat, 'menu'); }
   HLX_ACCESS = { tier: (feat, group) => hlxTierOk(feat, group), licensed: () => !!hlxGetLicenseStatus().valid };
@@ -7916,6 +7939,92 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     document.head.appendChild(style);
   }
 
+  // ===== Pro: dùng thử, chuyển khoản, tự kích hoạt =====
+  const HLX_PAY = { bank: 'BIDV', account: '96247HELIXFAST' };
+  const hlxUser = () => (((document.body && document.body.innerText || '').match(/Xin chào,\s*([^\n]+)/) || [])[1] || '').trim();
+  async function hlxProSync(path) {
+    const lic = hlxPaidStatus();
+    const r = await hlxAdminReq(path || '/ping', { mid: hlxGetMachineCode(), user: hlxUser(), proExp: lic.valid && lic.tier === 'adv' ? lic.exp : 0 });
+    if (r.token && (!lic.valid || lic.tier !== 'adv' || lic.exp < r.exp)) hlxActivateLicense(r.token);
+    if (r.revoked && lic.valid) {
+      hlxStoreSet(HELIXFAST_LICENSE_TOKEN_KEY, '');
+      try { localStorage.removeItem(HELIXFAST_LICENSE_TOKEN_KEY); } catch (e) {}
+      hlxLicCache = null;
+    }
+    if (r.plan === 'pro' && Number(hlxStoreGet('hlx-pro-seen') || 0) < r.exp) {
+      hlxStoreSet('hlx-pro-seen', String(r.exp));
+      hlxProDone(r.exp);
+    }
+    return r;
+  }
+  function hlxProDone(exp) {
+    const el = (tag, css, text) => { const e = document.createElement(tag); e.style.cssText = css; if (text) e.textContent = text; return e; };
+    const old = document.getElementById('hlx-pro-done'); if (old) old.remove();
+    const bg = el('div', 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box');
+    bg.id = 'hlx-pro-done';
+    const card = el('div', 'background:#fff;color:#0f172a;border-radius:18px;overflow:hidden;width:420px;max-width:100%;text-align:center;font:14px/1.5 system-ui,sans-serif;box-shadow:0 20px 50px rgba(0,0,0,.3)');
+    const head = el('div', 'background:linear-gradient(135deg,#047857,#10b981);color:#fff;padding:20px 16px 18px');
+    head.append(el('div', 'width:52px;height:52px;margin:0 auto 10px;border-radius:50%;background:#fff;color:#059669;font-size:30px;font-weight:700;line-height:52px', '✓'),
+      el('div', 'font-size:19px;font-weight:700', 'Kích hoạt thành công'), el('div', 'opacity:.9', 'Helixfast Phiên bản Pro'));
+    const body = el('div', 'padding:18px 20px 20px');
+    const box = el('div', 'background:#f1f5f9;border-radius:12px;padding:10px');
+    const days = Math.max(0, Math.ceil((exp - Date.now() / 1000) / 86400));
+    box.append(el('div', 'font-size:12px;color:#64748b', 'Hạn sử dụng đến'), el('div', 'font-size:22px;font-weight:700', hlxFormatDate(exp)), el('div', 'font-size:12px;color:#64748b', 'Còn ' + days + ' ngày'));
+    const ok = el('button', 'border:0;border-radius:10px;background:#2563eb;color:#fff;font:inherit;font-weight:700;padding:9px 44px;cursor:pointer', 'OK');
+    ok.type = 'button'; ok.onclick = () => bg.remove();
+    body.append(box, el('div', 'margin:14px 0', 'Cám ơn bạn đã sử dụng sản phẩm!'), ok);
+    card.append(head, body); bg.appendChild(card); document.body.appendChild(bg);
+  }
+  const hlxRemain = (r) => (r.paid > 0 && r.paid < r.price ? 'Đã nhận ' + r.paid.toLocaleString('vi-VN') + 'đ. Vui lòng chuyển khoản thêm ' + (r.price - r.paid).toLocaleString('vi-VN') + 'đ để được kích hoạt Pro.' : '');
+  function hlxProSection(box) {
+    const el = (tag, css, text) => { const e = document.createElement(tag); e.style.cssText = css || ''; if (text) e.textContent = text; return e; };
+    const wrap = el('div', 'padding:12px 18px;border-top:1px solid #e2e8f0;text-align:center;color:#0f172a');
+    const msg = el('div', 'font-size:12.5px;margin-bottom:8px', 'Đang kiểm tra gói Pro…');
+    wrap.appendChild(msg); box.appendChild(wrap);
+    const btn = (text, fn) => { const b = el('button', 'border:0;border-radius:8px;background:#2563eb;color:#fff;font-weight:700;padding:8px 14px;margin:3px;cursor:pointer', text); b.type = 'button'; b.onclick = fn; wrap.appendChild(b); return b; };
+    hlxProSync().then((r) => {
+      const pro = r.exp * 1000 > Date.now() && r.plan !== 'free';
+      msg.textContent = pro ? (r.plan === 'trial' ? 'Đang dùng thử Pro' : 'Đang dùng Pro') + ' đến ' + hlxFormatDate(r.exp) : 'Nâng lên Pro: ' + r.price.toLocaleString('vi-VN') + 'đ / máy / năm';
+      if (hlxRemain(r)) wrap.appendChild(el('div', 'margin:0 0 8px;padding:8px;border-radius:8px;background:#fffbeb;color:#92400e;font-weight:700;font-size:12.5px', hlxRemain(r)));
+      if (!pro && !r.trialUsed) {
+        const t = btn('🎁 Dùng thử Pro 7 ngày', () => hlxProSync('/trial').then(() => openLicenseDialog()).catch((e) => { msg.textContent = e.message; t.disabled = true; }));
+      }
+      btn(pro ? 'Gia hạn thêm 1 năm' : 'Mua Pro', () => {
+        const code = hlxGetMachineCode().replace('-', '');
+        // QR hiện ở hộp riêng giữa màn hình, tự co theo chiều cao nên không tràn viền
+        const old = document.getElementById('hlx-qr'); if (old) old.remove();
+        const bg = el('div', 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box');
+        bg.id = 'hlx-qr';
+        const card = el('div', 'background:#fff;color:#0f172a;border-radius:14px;padding:14px 16px;width:320px;max-width:100%;max-height:100%;overflow:auto;box-sizing:border-box;text-align:center;font:13px/1.45 system-ui,sans-serif');
+        const img = el('img', 'display:block;margin:8px auto;max-width:100%;max-height:60vh;width:auto;height:auto');
+        img.alt = 'QR chuyển khoản';
+        img.src = 'https://img.vietqr.io/image/' + HLX_PAY.bank + '-' + HLX_PAY.account + '-compact2.png?amount=' + Math.max(r.price - (r.paid || 0), 0) + '&addInfo=' + code;
+        const close = el('button', 'border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:6px 22px;cursor:pointer;margin-top:8px', 'Đóng');
+        close.type = 'button'; close.onclick = () => bg.remove();
+        const title = el('div', 'font-weight:700', 'Chuyển khoản ' + Math.max(r.price - (r.paid || 0), 0).toLocaleString('vi-VN') + 'đ');
+        const left = el('div', 'color:#b45309;font-weight:700', hlxRemain(r));
+        let shownPaid = r.paid || 0;
+        card.append(title, left, img,
+          el('div', 'font-size:12px;color:#475569', 'Giữ nguyên nội dung ' + code + '. Pro tự kích hoạt sau khi nhận tiền.'), close);
+        bg.appendChild(card); document.body.appendChild(bg);
+        const timer = setInterval(() => {
+          if (!bg.isConnected) { clearInterval(timer); return; }
+          hlxProSync().then((n) => {
+            if ((n.paid || 0) !== shownPaid && n.paid > 0 && n.paid < n.price) {
+              shownPaid = n.paid; const due = n.price - n.paid;
+              left.textContent = hlxRemain(n); title.textContent = 'Chuyển khoản thêm ' + due.toLocaleString('vi-VN') + 'đ';
+              img.src = img.src.replace(/amount=\d+/, 'amount=' + due);
+            }
+            if (n.plan === 'pro' && n.exp > r.exp) { clearInterval(timer); bg.remove(); openLicenseDialog(); } }).catch(() => {});
+        }, 6000);
+      });
+    }).catch((e) => { msg.textContent = 'Không kết nối được máy chủ bản quyền: ' + e.message; });
+  }
+  if (!HLX_OFF) {
+    setTimeout(() => { hlxProSync().catch(() => {}); }, 4000);
+    setInterval(() => { if (!document.hidden) hlxProSync().catch(() => {}); }, 30 * 60 * 1000);
+  }
+
   function openLicenseDialog() {
     closeLicenseDialog();
     injectLicenseDialogCss();
@@ -7936,8 +8045,11 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     let pill;
     let subText;
     let headCls = '';
-    if (lic.valid && !nearExpiryDlg) {
-      pill = '<span class="hlx-lic-pill ok"><span>● Đã kích hoạt</span><span class="tier">' + (lic.tier === 'adv' ? 'Nâng cao' : 'Cơ bản') + '</span></span>';
+    if (lic.free) {
+      pill = '<span class="hlx-lic-pill ok">● Đang dùng Free</span>';
+      subText = lic.expired ? 'Gói Pro đã hết hạn, máy đã về Free' : 'Miễn phí, không cần kích hoạt';
+    } else if (lic.valid && !nearExpiryDlg) {
+      pill = '<span class="hlx-lic-pill ok"><span>● Đã kích hoạt</span><span class="tier">' + (lic.tier === 'adv' ? 'Pro' : 'Free') + '</span></span>';
       subText = 'Còn ' + lic.daysLeft + ' ngày · Hết hạn: ' + hlxFormatDate(lic.exp);
     } else if (lic.valid && nearExpiryDlg) {
       pill = '<span class="hlx-lic-pill warn">● Sắp hết hạn</span>';
@@ -7987,6 +8099,8 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
 
     document.body.appendChild(overlay);
     document.body.appendChild(box);
+    hlxProSection(box);
+    box.style.maxHeight = '94vh'; box.style.overflowY = 'auto';
 
     const copyBtn = box.querySelector('#helixfast-copy-machine-btn');
     copyBtn.addEventListener('click', () => {
