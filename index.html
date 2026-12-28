@@ -2,6 +2,17 @@
 <html lang="vi">
 <head>
 <!-- Google tag (gtag.js) -->
+<script>
+// Helixfast Voice: cất mã ghép máy khỏi địa chỉ TRƯỚC khi các công cụ thống kê chạy
+(function () {
+  var k = 'spa-redirect', r = sessionStorage.getItem(k) || '';
+  var u = /^\/hlf-voice\/?#/.test(r) ? r : /^\/hlf-voice\/?$/.test(location.pathname) ? location.pathname + location.hash : '';
+  if (u.indexOf('#') < 0) return;
+  window.__hlfQr = u.split('#')[1];
+  if (r === u) sessionStorage.setItem(k, u.split('#')[0]);
+  else history.replaceState(null, '', location.pathname);
+})();
+</script>
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-C4LNNNDG5Q"></script>
 <script defer src="js/analytics.js"></script>
 <script defer src="https://cloud.umami.is/script.js" data-website-id="e8adf8aa-0339-4669-8555-637b8292f2e4"></script>
@@ -106,6 +117,7 @@
     <a href="/tuongtacthuoc" class="nav-item" data-page="tuongtac" data-path="/tuongtacthuoc"><span class="ic">💊</span> Tra cứu tương tác thuốc</a>
     <a href="/pdf2word" class="nav-item" data-page="pdf2word" data-path="/pdf2word"><span class="ic">📄</span> Chuyển đổi tài liệu</a>
     <a href="/pdftools" class="nav-item" data-page="pdftools" data-path="/pdftools"><span class="ic">🛠️</span> Công cụ PDF</a>
+    <a href="/hlf-voice" class="nav-item" data-page="hlfvoice" data-path="/hlf-voice"><span class="ic">🎙️</span> Helixfast Voice</a>
 
     <div class="nav-group-divider"></div>
     <div class="nav-group-title">👩‍⚕️ Công cụ cho Điều dưỡng</div>
@@ -144,6 +156,7 @@
     <a href="/tuongtacthuoc" class="nav-item" data-page="tuongtac" data-path="/tuongtacthuoc"><span class="ic">💊</span> Tương tác thuốc</a>
     <a href="/pdf2word" class="nav-item" data-page="pdf2word" data-path="/pdf2word"><span class="ic">📄</span> Đổi tài liệu</a>
     <a href="/pdftools" class="nav-item" data-page="pdftools" data-path="/pdftools"><span class="ic">🛠️</span> Công cụ PDF</a>
+    <a href="/hlf-voice" class="nav-item" data-page="hlfvoice" data-path="/hlf-voice"><span class="ic">🎙️</span> Helixfast Voice</a>
 
     <div class="nav-group-divider"></div>
     <a href="/ward-vitals-sheet" class="nav-item" data-page="wardvitals" data-path="/ward-vitals-sheet"><span class="ic">📋</span> Bảng sinh hiệu đi buồng</a>
@@ -878,6 +891,8 @@
 
     <script defer src="js/glucose-convert.js"></script>
   </div>
+
+  <div class="page" id="page-hlfvoice"></div>
 
   <div class="page" id="page-ldl">
     <div class="wrap">
@@ -2783,6 +2798,7 @@
 <script defer src="js/sidebar-resize.js"></script>
 <script defer src="js/tool-search.js"></script>
 <script defer src="js/spa-router.js"></script>
+<script defer src="js/hlf-voice.js?v=1"></script>
 <script defer src="js/coming-soon.js"></script>
 
 <script defer src="js/news-banner.js?v=2"></script>
