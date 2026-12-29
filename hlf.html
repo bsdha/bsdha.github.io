@@ -40,7 +40,7 @@ td button{padding:4px 9px;font-size:12.5px;margin-right:4px}
 <section id="app" hidden>
 <div class="stats" id="stats"></div>
 <div class="bar"><input id="q" placeholder="Tìm theo mã máy, người sở hữu, tài khoản HIS…"><button id="reload">⟳ Tải lại</button></div>
-<div class="card x"><table><thead><tr><th>Máy / Người sở hữu</th><th>Gói</th><th>Hạn dùng</th><th>Dùng thử</th><th>Hoạt động</th><th>Thao tác</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="card x"><table><thead><tr><th>Máy / Người sở hữu</th><th>Gói</th><th>Hạn dùng</th><th>Dùng thử</th><th>Trạng thái</th><th>Bản đang dùng</th><th>Hoạt động</th><th>Thao tác</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div class="card" style="margin-top:16px;padding:16px">
 <b>🛠 Cấu hình Free / Pro</b><small>Bấm Lưu để áp dụng cho mọi máy (tối đa 5 phút).</small>
 <div id="feats"></div>
@@ -88,6 +88,7 @@ function draw() {
   });
   const q = $('q').value.toLowerCase(), now = Date.now() / 1000;
   $('rows').textContent = '';
+  const newest = list.map((d) => d.ver).filter(Boolean).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0];
   list.filter((d) => (filter === 'all' || kind(d) === filter) && [d.mid, d.name, d.user].join(' ').toLowerCase().includes(q)).forEach((d) => {
     const tr = $('rows').insertRow(), k = kind(d), on = k !== 'free';
     const cell = (main, sub) => { const td = tr.insertCell(); td.append(main); if (sub) td.append(el('small', sub)); return td; };
@@ -96,6 +97,10 @@ function draw() {
     const ever = forever(d);
     cell(ever ? '♾️ Vĩnh viễn' : on ? new Date(d.exp * 1000).toLocaleDateString('vi-VN') : '—', on && !ever ? 'còn ' + Math.ceil((d.exp - now) / 86400) + ' ngày' : '');
     cell(d.trial ? 'Đã dùng' : 'Chưa', day(d.trialAt));
+    const min = d.ts ? Math.max(0, Math.floor((Date.now() - d.ts) / 60000)) : null;
+    const live = min !== null && min < 35;
+    cell(el('span', min === null ? '—' : live ? '● Online' : 'Offline', 'tag' + (live ? ' pro' : '')), min === null ? '' : 'lúc ' + new Date(d.ts).toLocaleString('vi-VN'));
+    cell(el('span', d.ver || '—', 'tag' + (d.ver ? (d.ver === newest ? ' pro' : ' trial') : '')), d.ver && d.ver !== newest ? 'bản cũ' : '');
     cell(day(d.seen), d.first ? 'từ ' + day(d.first) : '');
     const td = tr.insertCell();
     const add = (label, f) => { const b = el('button', label); b.onclick = () => run(f); td.append(b); };
@@ -181,5 +186,6 @@ $('login').onsubmit = async (e) => {
 $('eye').onclick = () => { $('pw').type = $('pw').type === 'password' ? 'text' : 'password'; };
 $('out').onclick = () => { $('pw').value = ''; list = []; $('rows').textContent = ''; show(false); };
 $('q').oninput = draw;
+setInterval(() => { if (!$('app').hidden && !document.hidden) load().catch(() => {}); }, 60000);
 $('reload').onclick = () => run(load);
 </script></body></html>
