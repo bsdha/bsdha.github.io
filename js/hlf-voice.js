@@ -112,5 +112,15 @@
   // Mở từ link trong QR (camera thường / Google Lens)
   const scanned = window.__hlfQr;
   window.__hlfQr = '';
-  if (scanned && CODE.test(scanned)) enter(scanned);
+  if (!scanned || !CODE.test(scanned)) return;
+  // Quét trong Zalo/Facebook (Android): mở lại đúng trang này bằng trình duyệt ngoài
+  if (/Android/i.test(navigator.userAgent) && /Zalo|FBAN|FBAV|Instagram|; wv/i.test(navigator.userAgent)) {
+    const out = document.createElement('a');
+    out.className = 'hv-btn'; out.textContent = 'Mở bằng trình duyệt ngoài';
+    out.href = 'intent://bsdha.github.io/hlf-voice#' + scanned + '#Intent;scheme=https;end';
+    btn.before(out);
+    msg.textContent = 'Nếu không mở được, chọn ⋮ → Mở bằng trình duyệt, rồi quét lại QR mới.';
+    return;
+  }
+  enter(scanned);
 })();
