@@ -46,6 +46,12 @@ td button{padding:4px 9px;font-size:12.5px;margin-right:4px}
 <div id="feats"></div>
 <div class="bar savebar"><button class="p" id="save">💾 Lưu cấu hình</button><button id="cfgload">⟳ Tải lại cấu hình</button><button id="chpw">🔑 Đổi mật khẩu</button><span id="msg"></span></div>
 </div>
+<div class="card" style="margin-top:16px;padding:16px">
+<b>📦 Nạp module Pro (mã hóa trước khi lưu)</b><small>Dán toàn bộ nội dung file .src.txt đã tách. Trùng id sẽ ghi đè bản cũ.</small>
+<select id="pmId" style="margin-top:8px"></select>
+<textarea id="pmSrc" style="width:100%;height:220px;font-family:monospace;font-size:12px;margin-top:8px;padding:8px;border:1px solid #cbd5e1;border-radius:9px"></textarea>
+<div class="bar"><button class="p" id="pmGo">📦 Nạp module</button><span id="pmMsg"></span></div>
+</div>
 </section>
 </main>
 <script>
@@ -135,6 +141,9 @@ function drawFeats() {
     $('feats').append(head, grid);
   });
 }
+(function fillPmDropdown() {
+  FEATS.forEach(([id, name]) => $('pmId').append(new Option(name + ' (' + id + ')', id)));
+})();
 async function loadCfg() {
   const c = await (await fetch(API + '/config', { cache: 'no-store' })).json();
   tiers = c.tiers || {}; saved = snap(); drawFeats();
@@ -142,6 +151,12 @@ async function loadCfg() {
 }
 $('save').onclick = () => run(async () => { await api('/save', { tiers }); saved = snap(); mark('✔ Đã lưu'); });
 $('cfgload').onclick = () => run(loadCfg);
+$('pmGo').onclick = () => run(async () => {
+  const id = $('pmId').value.trim(), src = $('pmSrc').value;
+  if (!id || !src) throw new Error('Thiếu id hoặc nội dung.');
+  const j = await api('/pro-upload', { id, src });
+  $('pmMsg').textContent = '✔ Đã nạp "' + j.id + '", ' + j.bytes + ' ký tự.';
+});
 $('chpw').onclick = () => run(async () => {
   const newPw = prompt('Mật khẩu mới (ít nhất 8 ký tự)');
   if (!newPw) return;
