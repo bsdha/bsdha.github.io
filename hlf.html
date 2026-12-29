@@ -4,7 +4,7 @@
 <style>
 *{box-sizing:border-box}body{font:14px/1.45 system-ui,sans-serif;margin:0;background:#f1f5f9;color:#0f172a}
 header{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;padding:14px 20px;font-size:17px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
-main{max-width:1200px;margin:0 auto;padding:16px}[hidden]{display:none!important}
+main{max-width:none;margin:0 auto;padding:16px}[hidden]{display:none!important}
 input,button{font:inherit;padding:8px 11px;border-radius:9px;border:1px solid #cbd5e1;background:#fff}button{cursor:pointer}
 .p{background:#2563eb;color:#fff;border-color:#2563eb;font-weight:700}
 .card{background:#fff;border-radius:12px;box-shadow:0 1px 4px #0f172a1a}
@@ -14,11 +14,12 @@ input,button{font:inherit;padding:8px 11px;border-radius:9px;border:1px solid #c
 .stats button{text-align:left;padding:12px 16px;border:2px solid transparent}.stats button.on{border-color:#2563eb}
 .stats b{display:block;font-size:24px}
 .bar{display:flex;gap:8px;margin:12px 0}.bar input{flex:1}
-.x{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:left;white-space:nowrap}
+.x{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{padding:8px 7px;border-bottom:1px solid #e2e8f0;text-align:left;white-space:nowrap}
 th{font-size:12px;color:#64748b;text-transform:uppercase}small{display:block;color:#64748b}
 .tag{padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;background:#e2e8f0}
 .pro{background:#dcfce7;color:#166534}.trial{background:#fef3c7;color:#92400e}
-td button{padding:4px 9px;font-size:12.5px;margin-right:4px}
+td button{padding:4px 8px;font-size:12.5px;margin:2px 4px 2px 0;white-space:nowrap}
+td:last-child{white-space:normal;min-width:190px}
 .grp{display:flex;align-items:center;gap:8px;margin:18px 0 8px;font-weight:700;color:#1e3a8a}.grp span{flex:1}
 .grp button{padding:3px 10px;font-size:12px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:8px}
