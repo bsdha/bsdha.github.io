@@ -50,7 +50,7 @@ td button{padding:4px 9px;font-size:12.5px;margin-right:4px}
 <b>📦 Nạp module Pro (mã hóa trước khi lưu)</b><small>Dán toàn bộ nội dung file .src.txt đã tách. Trùng id sẽ ghi đè bản cũ.</small>
 <select id="pmId" style="margin-top:8px"></select>
 <textarea id="pmSrc" style="width:100%;height:220px;font-family:monospace;font-size:12px;margin-top:8px;padding:8px;border:1px solid #cbd5e1;border-radius:9px"></textarea>
-<div class="bar"><button class="p" id="pmGo">📦 Nạp module</button><span id="pmMsg"></span></div>
+<div class="bar"><button class="p" id="pmGo">📦 Nạp module</button><button id="pmDl">⬇ Tải module đã nạp</button><span id="pmMsg"></span></div>
 </div>
 </section>
 </main>
@@ -156,6 +156,16 @@ $('pmGo').onclick = () => run(async () => {
   if (!id || !src) throw new Error('Thiếu id hoặc nội dung.');
   const j = await api('/pro-upload', { id, src });
   $('pmMsg').textContent = '✔ Đã nạp "' + j.id + '", ' + j.bytes + ' ký tự.';
+});
+$('pmDl').onclick = () => run(async () => {
+  const id = $('pmId').value;
+  const j = await api('/pro-download', { id });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([j.src], { type: 'text/plain;charset=utf-8' }));
+  a.download = id + '.src.txt';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  $('pmMsg').textContent = '✔ Đã tải "' + id + '", ' + j.src.length + ' ký tự.';
 });
 $('chpw').onclick = () => run(async () => {
   const newPw = prompt('Mật khẩu mới (ít nhất 8 ký tự)');
