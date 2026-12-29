@@ -3,7 +3,10 @@
   const root = document.getElementById('page-hlfvoice');
   if (!root) return;
   const WORKER = 'https://helixfast-voice.dhabolero.workers.dev';
-  const CODE = /^[0-9a-f]{32}\.[0-9a-f]{48}\.[0-9a-f]{64}$/;
+  const CODE = /^[0-9a-f]{32}\.[0-9a-f]{32}\.[0-9a-f]{32}$/;
+  // Mã trong QR viết gọn (3 × 22 ký tự) -> đổi lại dạng hex cho Worker
+  const expand = t => /^[\w-]{22}(\.[\w-]{22}){2}$/.test(t || '') ? t.split('.').map(p =>
+    Array.from(atob(p.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('')).join('.') : '';
   const isPhone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 
   root.innerHTML = `<style>
@@ -53,7 +56,7 @@
   }
   function parse(text) {
     try {
-      const u = new URL(text), code = u.hash.slice(1);
+      const u = new URL(text), code = expand(u.hash.slice(1));
       const ours = u.origin === WORKER || (u.origin === 'https://bsdha.github.io' && /^\/hlf-voice\/?$/.test(u.pathname));
       return ours && CODE.test(code) ? code : '';
     } catch (e) { return ''; }
@@ -110,14 +113,14 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
 
   // Mở từ link trong QR (camera thường / Google Lens)
-  const scanned = window.__hlfQr;
+  const raw = window.__hlfQr, scanned = expand(raw);
   window.__hlfQr = '';
   if (!scanned || !CODE.test(scanned)) return;
   // Quét trong Zalo/Facebook (Android): mở lại đúng trang này bằng trình duyệt ngoài
   if (/Android/i.test(navigator.userAgent) && /Zalo|FBAN|FBAV|Instagram|; wv/i.test(navigator.userAgent)) {
     const out = document.createElement('a');
     out.className = 'hv-btn'; out.textContent = 'Mở bằng trình duyệt ngoài';
-    out.href = 'intent://bsdha.github.io/hlf-voice#' + scanned + '#Intent;scheme=https;end';
+    out.href = 'intent://bsdha.github.io/hlf-voice#' + raw + '#Intent;scheme=https;end';
     btn.before(out);
     msg.textContent = 'Nếu không mở được, chọn ⋮ → Mở bằng trình duyệt, rồi quét lại QR mới.';
     return;
