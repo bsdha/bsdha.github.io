@@ -24,13 +24,26 @@
   <div class="hv-view">📷<video playsinline muted hidden></video><div class="hv-frame" hidden></div></div>
   <button type="button" class="hv-btn">Cho phép truy cập Camera</button>
   <p class="hv-msg" role="status"></p>
-  <a class="hv-btn hv-alt" href="${WORKER}/">Mở lại phiên đã ghép</a>
+  <button type="button" class="hv-btn hv-alt">Mở lại phiên đã ghép</button>
   <ol><li>Trên máy tính, mở HIS và tạo mã QR Helixfast Voice.</li><li>Bấm nút quét, chọn “Cho phép”.</li><li>Đưa mã QR vào khung, rồi đặt PIN.</li></ol></div>`;
 
   const $ = s => root.querySelector(s);
   const video = $('video'), btn = $('button'), msg = $('.hv-msg'), frame = $('.hv-frame');
   let stream = null, run = 0;
-  const enter = code => location.assign(WORKER + '/#' + code);
+  let box = null;
+  const close = () => { if (box) box.remove(); box = null; };
+  function enter(code) {
+    close();
+    box = document.createElement('div');
+    box.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#0e1419;padding-top:env(safe-area-inset-top,0px)';
+    const x = document.createElement('button'), f = document.createElement('iframe');
+    x.type = 'button'; x.textContent = '‹ Trang chủ BSDHA · Helixfast Voice'; x.onclick = () => { close(); msg.textContent = ''; };
+    x.style.cssText = 'border:0;background:#182129;color:#e8eef3;text-align:left;padding:10px 14px;font:600 14px system-ui,sans-serif';
+    f.allow = 'microphone'; f.title = 'Helixfast Voice';
+    f.style.cssText = 'flex:1;width:100%;border:0';
+    f.src = WORKER + '/' + (code ? '#' + code : '');
+    box.append(x, f); document.body.appendChild(box);
+  }
 
   function stop() {
     run++;
@@ -90,9 +103,10 @@
       msg.textContent = e.name === 'NotAllowedError' ? 'Bạn đã chặn camera. Bấm biểu tượng ổ khóa cạnh địa chỉ để cho phép.' : 'Không mở được camera. Hãy mở trang bằng Chrome hoặc Safari.';
     }
   }
-  btn.disabled = !isPhone;
+  btn.disabled = $('.hv-alt').disabled = !isPhone;
+  $('.hv-alt').onclick = () => { stop(); enter(''); };
   btn.onclick = () => (stream ? (stop(), msg.textContent = '') : start());
-  window.addEventListener('spa:navigate', e => { if (e.detail.key !== 'hlfvoice') stop(); });
+  window.addEventListener('spa:navigate', e => { if (e.detail.key !== 'hlfvoice') { stop(); close(); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
 
   // Mở từ link trong QR (camera thường / Google Lens)
