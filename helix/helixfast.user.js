@@ -7634,9 +7634,10 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
   // ===== Pro: dùng thử, chuyển khoản, tự kích hoạt =====
   const HLX_PAY = { bank: 'BIDV', account: '96247HELIXFAST' };
   const hlxUser = () => (((document.body && document.body.innerText || '').match(/Xin chào,\s*([^\n]+)/) || [])[1] || '').trim();
+  const HLX_BUILD = ((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '?') + ' (2026-12-29)';
   async function hlxProSync(path) {
     const lic = hlxPaidStatus();
-    const r = await hlxAdminReq(path || '/ping', { mid: hlxGetMachineCode(), user: hlxUser(), proExp: lic.valid && lic.tier === 'adv' ? lic.exp : 0 });
+    const r = await hlxAdminReq(path || '/ping', { mid: hlxGetMachineCode(), user: hlxUser(), ver: HLX_BUILD, proExp: lic.valid && lic.tier === 'adv' ? lic.exp : 0 });
     if (r.token && (!lic.valid || lic.tier !== 'adv' || lic.exp < r.exp)) hlxActivateLicense(r.token);
     if (r.proToken) hlxStoreSet(HELIXFAST_PRO_TOKEN_KEY, r.proToken); else hlxStoreSet(HELIXFAST_PRO_TOKEN_KEY, '');
     if (r.revoked && lic.valid) {
