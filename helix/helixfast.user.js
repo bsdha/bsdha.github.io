@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Helixfast
 // @namespace    https://his.benhvienbinhduong.org.vn/
-// @version      2.58
+// @version      2.59
 // @description  Tiện ích Helix
 // @match        https://his.benhvienbinhduong.org.vn/*
 // @run-at       document-start
@@ -82,7 +82,7 @@ const hlxCan = (feat, group) => !HLX_ACCESS || HLX_ACCESS.tier(feat, group);
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.58';
+  const HELIXFAST_VERSION = '2.59';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
@@ -7634,7 +7634,22 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
   // ===== Pro: dùng thử, chuyển khoản, tự kích hoạt =====
   const HLX_PAY = { bank: 'BIDV', account: '96247HELIXFAST' };
   const hlxUser = () => (((document.body && document.body.innerText || '').match(/Xin chào,\s*([^\n]+)/) || [])[1] || '').trim();
-  const HLX_BUILD = ((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '?') + ' (2026-12-29)';
+  // Gỡ khóa cuộn bị sót: body còn "modal-open" nhưng không còn hộp thoại nào hiển thị (2 lần liên tiếp).
+  let hlxStuckModal = 0;
+  setInterval(() => {
+    const b = document.body;
+    if (!b || !b.classList.contains('modal-open')) { hlxStuckModal = 0; return; }
+    const open = Array.from(document.querySelectorAll('.modal, modal-container, [role="dialog"]'))
+      .some((m) => m.getClientRects().length && getComputedStyle(m).visibility !== 'hidden');
+    if (open) { hlxStuckModal = 0; return; }
+    if (++hlxStuckModal < 2) return;
+    b.classList.remove('modal-open');
+    b.style.removeProperty('padding-right');
+    document.querySelectorAll('.modal-backdrop').forEach((x) => x.remove());
+    hlxStuckModal = 0;
+  }, 700);
+
+  const HLX_BUILD = ((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '?') + ' (2026-12-30)';
   async function hlxProSync(path) {
     const lic = hlxPaidStatus();
     const r = await hlxAdminReq(path || '/ping', { mid: hlxGetMachineCode(), user: hlxUser(), ver: HLX_BUILD, proExp: lic.valid && lic.tier === 'adv' ? lic.exp : 0 });
@@ -15959,9 +15974,10 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     if (!ranges.length) return { level: 'warn', lines: ['⚠ Không đọc được hạn thẻ, hãy bấm xem thông báo.'] };
     const cur = ranges.find((r) => r.from <= today && today <= r.to) || ranges[0];
     const left = Math.round((cur.to - today) / 86400000);
-    const valid = cur.from <= today && left >= 0 && !/hết (giá trị|hạn)|không (còn )?(giá trị|hợp lệ)/i.test(msg);
+    const valid = cur.from <= today && left >= 0 && !/(?<!sẽ )hết (giá trị|hạn)|không (còn )?(giá trị|hợp lệ)/i.test(msg);
     const lines = [valid ? `✅ Còn hạn đến ${fmt(cur.to)} (còn ${left + 1} ngày, tính cả hôm nay)`
       : `⛔ Thẻ hết hạn / chưa có giá trị (${fmt(cur.from)} - ${fmt(cur.to)})`];
+    lines.push(`Mã thẻ hiện tại: ${card || 'chưa đọc được'}`);
     let level = !valid ? 'bad' : left <= 30 ? 'warn' : 'ok';
 
     // Mã mới lấy từ câu "cấp mã thẻ mới : ..."; không có câu này = giữ mã cũ
@@ -15985,7 +16001,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
         level = 'bad';
         lines.push('‼ Có cấp mã thẻ mới nhưng không đọc được mã, vui lòng kiểm tra lại!');
       } else {
-        lines.push(`Mã thẻ gia hạn: giữ nguyên ${card}`);
+        lines.push('Mã thẻ gia hạn: giữ nguyên');
       }
     } else {
       lines.push('Gia hạn: Chưa có thông tin');
@@ -16025,7 +16041,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     const msg = cell('Thông báo kết quả');
     const m = /Họ tên\s*:\s*([^,]+),\s*Ngày sinh\s*:\s*(\d{2}\/\d{2}\/\d{4})/.exec(msg);
     if (!m) return false;
-    const card = (cell('Số thẻ').match(/[A-Z]{2}\d{13}/) || [''])[0];
+    const card = (cell('Số thẻ').toUpperCase().match(/[A-Z]{2}\d{13,}/) || [''])[0];
     cache.set(clean(m[1]).toUpperCase() + '|' + m[2], { msg, card });
     return true;
   }
@@ -16123,8 +16139,6 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     // Từ đầu tiên nằm sẵn giữa màn hình, trôi 40px mỗi giây
     const view = run.parentElement;
     const skip = Math.min(view.offsetWidth, Math.max(0, view.offsetWidth - (window.innerWidth / 2 - view.getBoundingClientRect().left)));
-    run.style.animationDuration = Math.max(12, run.offsetWidth / 40) + 's';
-    run.style.animationDelay = -(skip / 40) + 's';
   }
 
   // Chữ chạy phải qua trái; giữ chuột thì đứng lại để bôi đen
@@ -16133,11 +16147,8 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     const st = document.createElement('style');
     st.id = 'hlx-bhyt-css';
     st.textContent = `
-      #hlx-bhyt .hlx-bhyt-view { overflow:hidden; white-space:nowrap; }
-      #hlx-bhyt .hlx-bhyt-run { display:inline-block; padding-left:100%;
-        font-size:13px; font-weight:600; user-select:text; animation:hlx-bhyt-run linear infinite; }
-      #hlx-bhyt .hlx-bhyt-view:active .hlx-bhyt-run { animation-play-state:paused; }
-      @keyframes hlx-bhyt-run { from { transform:translateX(0); } to { transform:translateX(-100%); } }`;
+      #hlx-bhyt .hlx-bhyt-view { white-space:normal; }
+      #hlx-bhyt .hlx-bhyt-run { display:block; font-size:13px; font-weight:600; line-height:1.4; user-select:text; overflow-wrap:anywhere; }`;
     document.head.appendChild(st);
   }
 
