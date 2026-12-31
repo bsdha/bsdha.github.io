@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Helixfast
 // @namespace    https://his.benhvienbinhduong.org.vn/
-// @version      2.59
+// @version      2.60
 // @description  Tiện ích Helix
 // @match        https://his.benhvienbinhduong.org.vn/*
 // @run-at       document-start
@@ -82,7 +82,7 @@ const hlxCan = (feat, group) => !HLX_ACCESS || HLX_ACCESS.tier(feat, group);
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.59';
+  const HELIXFAST_VERSION = '2.60';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
@@ -116,7 +116,7 @@ const hlxCan = (feat, group) => !HLX_ACCESS || HLX_ACCESS.tier(feat, group);
       desc: ['Tự chọn Trực tiếp vào / Nơi giới thiệu; tự điền Vào ngày thứ, Quá trình bệnh lý, Bản thân, Gia đình, Toàn thân, các cơ quan, CLS cần làm',
         'Nút chọn nhanh Tiên lượng, Phương pháp điều trị, Tình trạng người bệnh ra viện; điền sẵn Hướng dẫn điều trị, Hướng điều trị tiếp theo',
         'Nút ✨ Tạo tóm tắt bệnh án và ⤓ Trích xuất kết quả xét nghiệm; tự cộng Số tờ Toàn bộ hồ sơ',
-        'Mục VI \"Chẩn đoán khi vào khoa điều trị\": tự điền Bệnh chính / Bệnh kèm theo từ mã ICD đã nhập ở mục II \"CHẨN ĐOÁN\" (chỉ điền khi ô còn trống)'] },
+        'Mục VI \"Chẩn đoán khi vào khoa điều trị\": tự điền Bệnh chính / Bệnh kèm theo từ chẩn đoán Ra viện ở mục II \"CHẨN ĐOÁN\" (mọi mã, điền vào ô còn trống, sửa được)'] },
     { id: 'benhan_nt', name: 'Khám bệnh: popup Bệnh án ngoại trú tự điền từ tab Khám bệnh', pages: ['exam'],
       desc: ['Mở popup Bệnh án ngoại trú: tự lấy Toàn thân, Các bộ phận, Đã xử lý, Quá trình bệnh lý, Tóm tắt CLS, Phương pháp điều trị, Hướng điều trị tiếp theo, ngày khám (từ ngày / đến ngày), Nơi giới thiệu = Tự đến',
         'Tự chọn mã ICD: Chẩn đoán khi ra viện / Bệnh chính / Bệnh kèm theo theo danh sách ICD của tab Khám bệnh'] },
@@ -1570,13 +1570,13 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
       /* Bảng PHIẾU CHỈ ĐỊNH (cận lâm sàng): tên dịch vụ dài KHÔNG được nowrap, nếu không cột
          "Dịch vụ" phình ra ép cột "Ghi chú" nhỏ lại (rõ nhất khi zoom 100%).
          Nhận diện bảng qua tiêu đề cột TLTT (title="Tỷ lệ thanh toán theo dịch vụ"). */
-      .p-datatable:has(th[title="Tỷ lệ thanh toán theo dịch vụ"]) .p-datatable-tbody > tr > td {
+      .p-datatable.hlx-tt .p-datatable-tbody > tr > td {
         white-space: normal !important;
         overflow: visible !important;
         text-overflow: clip !important;
         word-break: break-word;
       }
-      .p-datatable:has(th[title="Tỷ lệ thanh toán theo dịch vụ"]) .p-datatable-tbody > tr > td textarea {
+      .p-datatable.hlx-tt .p-datatable-tbody > tr > td textarea {
         width: 100% !important;
         min-width: 150px !important;
         box-sizing: border-box !important;
@@ -1592,20 +1592,20 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
         overflow-x: auto !important;
         overflow-y: hidden !important;
       }
-      .p-datatable:has(.p-paginator),
-      .p-datatable:has(.p-paginator) .p-datatable-wrapper,
-      .p-datatable:has(.p-paginator) .p-datatable-scrollable-body,
-      .p-datatable:has(.p-paginator) .p-datatable-scrollable-view {
+      .p-datatable.hlx-pg,
+      .p-datatable.hlx-pg .p-datatable-wrapper,
+      .p-datatable.hlx-pg .p-datatable-scrollable-body,
+      .p-datatable.hlx-pg .p-datatable-scrollable-view {
         height: auto !important;
         max-height: none !important;
       }
-      .p-datatable:has(.p-paginator) .p-datatable-wrapper,
-      .p-datatable:has(.p-paginator) .p-datatable-scrollable-body {
+      .p-datatable.hlx-pg .p-datatable-wrapper,
+      .p-datatable.hlx-pg .p-datatable-scrollable-body {
         overflow-y: visible !important;
       }
       /* Bảng có ô chứa dropdown (ng-select ICD...) thì giữ visible để
          panel không bị cắt như hành vi cũ. */
-      .p-datatable-wrapper:has(.ng-select, .icd-search-container, .dropdown-menu.open) {
+      .p-datatable-wrapper.hlx-dd {
         overflow: visible !important;
       }
 
@@ -3620,9 +3620,8 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
   );
 
   const HLX_ROUTE_NATIVE_KEY = 'hlx_route_native_v1';
-  const HLX_DOSE_NATIVE_KEY = 'hlx_dose_native_v1';
-  function hlxRouteNative() { return hlxStoreGet(HLX_ROUTE_NATIVE_KEY) === '1'; }
-  function hlxDoseNative() { return hlxStoreGet(HLX_DOSE_NATIVE_KEY) === '1'; }
+  function hlxRouteNative() { return false; }
+  function hlxDoseNative() { return false; }
   const HLX_NATIVE_HTML = (id, sub) =>
     '<div class="hlx-nat-row"><label class="hlx-nat-sw"><input type="checkbox" class="hlx-nat-cb" id="' + id + '">' +
     '<span class="hlx-nat-tk"></span></label><div><div class="hlx-nat-t">Sử dụng chức năng tự động của Helixfast</div>' +
@@ -4024,7 +4023,6 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     box.className = 'hlx-rt-box';
     box.innerHTML =
       '<div class="hlx-rt-head"><span>💊 Cách dùng tự động (Đ.Dùng)</span><span class="hlx-rt-x" id="hlx-rt-x">✕</span></div>' +
-      HLX_NATIVE_HTML('hlx-rt-nat', 'Bật: dùng các quy tắc bên dưới (script tự chọn Đ.Dùng). Tắt: dùng mặc định của máy, script không can thiệp.') +
       '<div class="hlx-rt-body">' +
       '<div class="hlx-rt-card hlx-rt-compact">' +
         '<div class="hlx-rt-line"><span class="hlx-rt-cap">Thuốc viên không khớp từ khóa → dùng:</span><span id="hlx-rt-def"></span></div>' +
@@ -4201,17 +4199,6 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     box.querySelector('#hlx-rt-close').addEventListener('click', hlxCloseRouteDialog);
     box.querySelector('#hlx-rt-x').addEventListener('click', hlxCloseRouteDialog);
 
-    const natCb = box.querySelector('#hlx-rt-nat');
-    const applyNat = () => {
-      const on = !natCb.checked;
-      const body = box.querySelector('.hlx-rt-body');
-      body.classList.toggle('hlx-dim', on);
-      body.inert = on;
-      ['#hlx-rt-reset', '#hlx-rt-save'].forEach((sel) => { const b = box.querySelector(sel); b.disabled = on; b.classList.toggle('hlx-dim', on); });
-    };
-    natCb.checked = !hlxRouteNative();
-    applyNat();
-    natCb.addEventListener('change', () => { hlxStoreSet(HLX_ROUTE_NATIVE_KEY, natCb.checked ? '0' : '1'); applyNat(); });
   }
 
   const HLX_DOSE_KEY = 'hlx_dose_rules_v1';
@@ -4225,7 +4212,30 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     try { const raw = hlxStoreGet(HLX_DOSE_KEY); if (raw) cfg = JSON.parse(raw); } catch (err) { cfg = null; }
     if (!cfg || !Array.isArray(cfg.drugs)) cfg = { updated: 0, drugs: [] };
     hlxDoseCache = cfg;
+    if (hlxDoseDedupe(cfg)) hlxStoreSet(HLX_DOSE_KEY, JSON.stringify(cfg));
     return cfg;
+  }
+  // Gộp các dòng trùng đã lưu; giữ liều được sửa gần nhất
+  function hlxDoseDedupe(cfg) {
+    const map = new Map();
+    let changed = false;
+    cfg.drugs.forEach((d) => {
+      const name = hlxDoseStrip(d.name);
+      if (name !== d.name) changed = true;
+      const cur = Object.assign({}, d, { name });
+      const k = hlxDoseKey(name);
+      const old = map.get(k);
+      if (!old) { map.set(k, cur); return; }
+      changed = true;
+      const rank = (x) => (hlxDoseHas(x) || x.disc ? 1 : 0);
+      const takeCur = rank(cur) > rank(old) || (rank(cur) === rank(old) && (cur.mt || 0) > (old.mt || 0));
+      const keep = takeCur ? cur : old;
+      keep.isNew = !!(old.isNew && cur.isNew);
+      keep.added = Math.min(old.added || 0, cur.added || 0);
+      map.set(k, keep);
+    });
+    if (changed) cfg.drugs = Array.from(map.values());
+    return changed;
   }
   function hlxDoseSave(cfg) {
     try { hlxDoseKeyMemo.clear(); } catch (err) {}
@@ -4243,8 +4253,12 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     hlxDoseCache = cfg;
     hlxStoreSet(HLX_DOSE_KEY, JSON.stringify(cfg));
   }
+  // Bỏ đuôi số tồn/giá (đổi theo từng lô) và ký tự đang quét dính sau tên, vd "... 849 21 20 1 y"
+  function hlxDoseStrip(raw) {
+    return hlxRouteClean(raw).replace(/(?:\s+-?\d[\d.,]*){3,}(?:\s+[a-z])?$/i, '');
+  }
   function hlxDoseClean(raw) {
-    let t = hlxRouteClean(raw);
+    let t = hlxDoseStrip(raw);
     t = t.replace(/^[A-Za-z]*\d+[A-Za-z0-9]*\s+-\s+/, '');
     t = t.replace(/\)((\s+[\d.,]+)+)$/, ')');
     t = t.replace(/(\s-\s[^-()]+?)\s*\([^()]*\)$/, '$1');
@@ -4402,7 +4416,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     if (!input) return { error: 'Không thấy ô "Thuốc". Hãy mở tab Đơn thuốc rồi bấm lại.' };
     const dd = input.closest('.ui.dropdown') || input.parentElement;
     const found = new Map();
-    const add = (arr) => arr.forEach((t) => { const k = hlxRouteNorm(t); if (!found.has(k)) found.set(k, t); });
+    const add = (arr) => arr.forEach((raw) => { const t = hlxDoseStrip(raw); const k = hlxDoseKey(t); if (!found.has(k)) found.set(k, t); });
     const prevActive = document.activeElement;
     hlxDoseScanStop = false;
     try {
@@ -4492,7 +4506,28 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
       .hlx-ds-foot { padding: 14px 22px; display: flex; justify-content: space-between; align-items: center; }
       .hlx-ds-clear { background: #e5473b; color: #fff; border: none; border-radius: 8px; padding: 11px 18px; font-weight: 700; cursor: pointer; }
       .hlx-ds-close { background: #475569; color: #fff; border: none; border-radius: 8px; padding: 11px 26px; font-weight: 700; cursor: pointer; }
-    ` + HLX_NATIVE_CSS;
+      .hlx-ds-box { height: 94vh; }
+      .hlx-ds-head { padding: 8px 16px; font-size: 16px; }
+      .hlx-ds-bar { gap: 8px; padding: 8px 12px 6px; }
+      .hlx-ds-qw { position: relative; display: flex; flex: 1 1 180px; }
+      .hlx-ds-search { flex: 1 1 auto; width: 100%; height: 32px; padding-right: 32px; }
+      .hlx-ds-qx { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; padding: 0; border: none; border-radius: 50%; background: #e2e8f0; color: #0f172a; font-weight: 800; cursor: pointer; }
+      .hlx-ds-qx[hidden] { display: none; }
+      .hlx-ds-bar .hlx-ds-sort, .hlx-ds-bar2 .hlx-ds-sort { height: 30px; }
+      .hlx-ds-tg, .hlx-ds-upd { padding: 6px 10px; }
+      .hlx-ds-bar2 { gap: 14px; padding: 0 12px 6px; font-size: 12.5px; }
+      .hlx-ds-fsr { width: 90px; }
+      .hlx-ds-fsb { height: 26px; }
+      .hlx-ds-stat { flex: 1 1 auto; font-size: 12.5px; }
+      .hlx-ds-head, .hlx-ds-bar, .hlx-ds-bar2, .hlx-ds-msg, .hlx-ds-foot { flex-shrink: 0; }
+      .hlx-ds-wrap { min-height: 0; }
+      .hlx-ds-msg { min-height: 0; padding: 0 12px 4px; line-height: 1.5; }
+      .hlx-ds-msg:empty { display: none; }
+      .hlx-ds-wrap { margin: 0 12px; }
+      .hlx-ds-table th { padding: 6px 8px; }
+      .hlx-ds-foot { padding: 7px 12px; }
+      .hlx-ds-clear, .hlx-ds-xls, .hlx-ds-close { padding: 7px 14px; }
+    `;
     document.head.appendChild(st);
   }
   function hlxCloseDoseDialog() {
@@ -4515,13 +4550,13 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     box.className = 'hlx-ds-box';
     box.innerHTML =
       '<div class="hlx-ds-head"><span>📋 Liều dùng tự động</span><span class="hlx-ds-x" id="hlx-ds-x">✕</span></div>' +
-      HLX_NATIVE_HTML('hlx-ds-nat', 'Bật: dùng liều đã cài bên dưới (script tự điền Sáng/Trưa/Chiều/Tối, Cách dùng, Ghi chú). Tắt: dùng mặc định của máy, script không can thiệp.') +
-      '<div class="hlx-ds-bar"><input class="hlx-ds-search" id="hlx-ds-q" placeholder="Tìm tên thuốc...">' +
+      '<div class="hlx-ds-bar"><span class="hlx-ds-qw"><input class="hlx-ds-search" id="hlx-ds-q" placeholder="Tìm tên thuốc...">' +
+      '<button type="button" class="hlx-ds-qx" id="hlx-ds-qx" title="Xóa ô tìm" aria-label="Xóa ô tìm" hidden>✕</button></span>' +
       '<label class="hlx-ds-showl">Hiển thị thuốc: <select class="hlx-ds-sort" id="hlx-ds-show">' +
       '<option value="all">Tất cả</option><option value="tay">Thuốc Tây Y</option><option value="yhct">Thuốc YHCT</option></select></label>' +
       '<button type="button" class="hlx-ds-tg" id="hlx-ds-norm"></button>' +
       '<button type="button" class="hlx-ds-upd" id="hlx-ds-upd">⟳ Cập nhật danh sách thuốc</button>' +
-      '<span class="hlx-ds-stat" id="hlx-ds-stat"></span></div>' +
+      '</div>' +
       '<div class="hlx-ds-bar2">' +
       '<label>Sắp xếp: <select class="hlx-ds-sort" id="hlx-ds-sort">' +
       '<option value="abc">Tên A → Z (mặc định)</option><option value="zba">Tên Z → A</option>' +
@@ -4530,7 +4565,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
       '<span class="hlx-ds-fsw">Cỡ chữ: <button type="button" class="hlx-ds-fsb" id="hlx-ds-fsm">A−</button>' +
       '<input type="range" class="hlx-ds-fsr" id="hlx-ds-fsr" min="10" max="20" step="1">' +
       '<button type="button" class="hlx-ds-fsb" id="hlx-ds-fsp">A+</button><span class="hlx-ds-fsv" id="hlx-ds-fsv"></span></span>' +
-      '<span class="hlx-ds-hint">Thuốc mới dò được luôn nằm đầu danh sách.</span></div>' +
+      '<span class="hlx-ds-stat" id="hlx-ds-stat" title="Thuốc mới dò được luôn nằm đầu danh sách."></span></div>' +
       '<div class="hlx-ds-msg" id="hlx-ds-msg"></div>' +
       '<div class="hlx-ds-wrap"><table class="hlx-ds-table"><thead><tr><th>Tên thuốc</th><th>Nhóm</th>' +
       HLX_DOSE_FIELDS.map((f) => '<th>' + f[1] + '</th>').join('') +
@@ -4623,8 +4658,8 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
           const inp = document.createElement('input');
           inp.className = 'hlx-ds-in';
           inp.disabled = true;
-          inp.value = d[f[0]] == null ? '' : d[f[0]];
-          inp.placeholder = '0';
+          const v = String(d[f[0]] == null ? '' : d[f[0]]);
+          inp.value = /^0+([.,]0+)?$/.test(v.trim()) ? '' : v;
           inputs[f[0]] = inp;
           td.appendChild(inp);
           tr.appendChild(td);
@@ -4685,7 +4720,9 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     }
 
     let t = null;
-    qEl.addEventListener('input', () => { clearTimeout(t); t = setTimeout(render, 120); });
+    const qx = box.querySelector('#hlx-ds-qx');
+    qEl.addEventListener('input', () => { qx.hidden = !qEl.value; clearTimeout(t); t = setTimeout(render, 120); });
+    qx.addEventListener('click', () => { clearTimeout(t); qEl.value = ''; qx.hidden = true; render(); qEl.focus(); });
     showEl.addEventListener('change', () => { const pf = hlxDosePrefs(); pf.show = showEl.value; pf.hideYhct = pf.show !== 'all'; hlxDoseSave(hlxDoseLoad()); render(); });
     normBtn.addEventListener('click', () => { const pf = hlxDosePrefs(); pf.norm = !pf.norm; hlxDoseSave(hlxDoseLoad()); render(); });
     box.querySelector('#hlx-ds-close').addEventListener('click', hlxCloseDoseDialog);
@@ -4704,11 +4741,11 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
       const pf = hlxDosePrefs();
       const fs = Math.max(10, Math.min(20, Number(pf.fs) || 14));
       const py = Math.max(2, Math.min(12, Math.round((fs - 9) * 1.6)));
-      box.style.setProperty('--fs', fs + 'px');
-      box.style.setProperty('--py', py + 'px');
-      box.style.setProperty('--ih', Math.round(fs * 2.2) + 'px');
-      box.style.setProperty('--iw', Math.round(fs * 3.6 + 14) + 'px');
-      box.style.setProperty('--ap', Math.max(3, Math.round(py * 0.9)) + 'px');
+      box.style.setProperty('--fs', fs * 1.1 + 'px');
+      box.style.setProperty('--py', py * 1.1 + 'px');
+      box.style.setProperty('--ih', Math.round(fs * 2.2 * 1.1) + 'px');
+      box.style.setProperty('--iw', Math.round((fs * 3.6 + 14) * 1.1) + 'px');
+      box.style.setProperty('--ap', Math.max(3, Math.round(py * 0.9 * 1.1)) + 'px');
       fsR.value = fs;
       fsV.textContent = fs + 'px';
     };
@@ -4748,17 +4785,6 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
       msg.style.color = '#0f766e';
       msg.textContent = '✅ Đã xuất ' + rows.length + ' thuốc → ' + fn;
     });
-
-    const natCb = box.querySelector('#hlx-ds-nat');
-    const applyNat = () => {
-      const on = !natCb.checked;
-      ['.hlx-ds-bar', '.hlx-ds-bar2', '.hlx-ds-msg', '.hlx-ds-wrap', '#hlx-ds-clear'].forEach((sel) => {
-        const el = box.querySelector(sel); el.classList.toggle('hlx-dim', on); el.inert = on;
-      });
-    };
-    natCb.checked = !hlxDoseNative();
-    applyNat();
-    natCb.addEventListener('change', () => { hlxStoreSet(HLX_DOSE_NATIVE_KEY, natCb.checked ? '0' : '1'); applyNat(); });
 
     updBtn.addEventListener('click', async () => {
       if (updBtn.dataset.busy) { hlxDoseScanStop = true; msg.textContent = 'Đang dừng...'; return; }
@@ -4826,6 +4852,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     let cfg = null;
     try { const raw = hlxStoreGet(HLX_ICD_KEY); if (raw) cfg = JSON.parse(raw); } catch (err) { cfg = null; }
     if (!cfg || typeof cfg.map !== 'object' || !cfg.map) cfg = { on: true, map: Object.assign({}, HLX_ICD_DEFAULTS) };
+    cfg.on = true;
     Object.keys(HLX_ICD_DEFAULTS).forEach((c) => { if (!cfg.map[c]) cfg.map[c] = HLX_ICD_DEFAULTS[c]; });
     hlxIcdCache = cfg;
     return cfg;
@@ -6888,7 +6915,13 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     if (btn) btn.remove();
   }
 
+  // Xử lý Tái khám (tự tích, điền số ngày, cảnh báo) chỉ chạy ở ngoại trú; nội trú, cấp cứu giữ mặc định của web
+  function hlxTaiKhamOnThisPage() {
+    return location.pathname.indexOf('/his/medical-examination') !== -1;
+  }
+
   function findTaiKhamCheckbox() {
+    if (!hlxTaiKhamOnThisPage()) return null;
     const boxes = document.querySelectorAll('p-checkbox');
     for (const cb of boxes) {
       const label = cb.querySelector('label.p-checkbox-label');
@@ -7031,6 +7064,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
   }
 
   function findTaiKhamDaysInput() {
+    if (!hlxTaiKhamOnThisPage()) return null;
     const row = findTaiKhamRowContainer();
     if (row) {
       const el = row.querySelector('input[plthousandformater]');
@@ -7063,6 +7097,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
 
   let rxTaiKhamPending = false;
   function hlxSyncTaiKhamFromTable() {
+    if (!hlxTaiKhamOnThisPage()) return;
     resetRxDaysTrackingIfPatientChanged();
     const mx = hlxRxDaysMaxFromTable();
     if (mx <= 0) return;
@@ -7634,20 +7669,38 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
   // ===== Pro: dùng thử, chuyển khoản, tự kích hoạt =====
   const HLX_PAY = { bank: 'BIDV', account: '96247HELIXFAST' };
   const hlxUser = () => (((document.body && document.body.innerText || '').match(/Xin chào,\s*([^\n]+)/) || [])[1] || '').trim();
-  // Gỡ khóa cuộn bị sót: body còn "modal-open" nhưng không còn hộp thoại nào hiển thị (2 lần liên tiếp).
-  let hlxStuckModal = 0;
-  setInterval(() => {
+  // Gỡ khóa cuộn bị sót: body còn "modal-open" nhưng không còn hộp thoại nào hiển thị.
+  const hlxUnstick = () => {
     const b = document.body;
-    if (!b || !b.classList.contains('modal-open')) { hlxStuckModal = 0; return; }
+    if (!b || !b.classList.contains('modal-open')) return;
     const open = Array.from(document.querySelectorAll('.modal, modal-container, [role="dialog"]'))
       .some((m) => m.getClientRects().length && getComputedStyle(m).visibility !== 'hidden');
-    if (open) { hlxStuckModal = 0; return; }
-    if (++hlxStuckModal < 2) return;
+    if (open) return;
     b.classList.remove('modal-open');
     b.style.removeProperty('padding-right');
     document.querySelectorAll('.modal-backdrop').forEach((x) => x.remove());
-    hlxStuckModal = 0;
-  }, 700);
+  };
+  // phản ứng ngay khi class của body đổi hoặc hộp thoại bị gỡ; setInterval chỉ để dự phòng
+  let hlxUnstickTimer = 0;
+  const hlxUnstickSoon = () => { clearTimeout(hlxUnstickTimer); hlxUnstickTimer = setTimeout(hlxUnstick, 200); };
+  const hlxUnstickWatch = () => {
+    if (!document.body) { setTimeout(hlxUnstickWatch, 100); return; }
+    new MutationObserver(hlxUnstickSoon).observe(document.body, { attributes: true, attributeFilter: ['class'], childList: true });
+    setInterval(hlxUnstick, 1000);
+  };
+  hlxUnstickWatch();
+
+  // Đánh dấu bảng bằng class thay cho CSS :has() (rất nặng khi trang HIS thay đổi liên tục)
+  setInterval(() => {
+    if (document.hidden) return;
+    document.querySelectorAll('.p-datatable').forEach((t) => {
+      t.classList.toggle('hlx-pg', !!t.querySelector('.p-paginator'));
+      t.classList.toggle('hlx-tt', !!t.querySelector('th[title="Tỷ lệ thanh toán theo dịch vụ"]'));
+    });
+    document.querySelectorAll('.p-datatable-wrapper').forEach((w) => {
+      w.classList.toggle('hlx-dd', !!w.querySelector('.ng-select, .icd-search-container, .dropdown-menu.open'));
+    });
+  }, 500);
 
   const HLX_BUILD = ((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '?') + ' (2026-12-30)';
   async function hlxProSync(path) {
@@ -10607,12 +10660,13 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     await baSleep(250);
     return !!selectEl.querySelector('.ng-value');
   }
+  // Mục II "Ra viện" -> mục VI "Chẩn đoán khi vào khoa điều trị" (mọi dòng, người dùng vẫn sửa được)
   const BA_ICD_SYNC = [
-    { to: 'Bệnh chính', from: ['Khi vào khoa điều trị', 'KKB, Cấp cứu', 'Bệnh chính (tổn thương)'] },
+    { to: 'Bệnh chính', from: ['Bệnh chính (tổn thương)', 'Khi vào khoa điều trị', 'KKB, Cấp cứu'] },
     { to: 'Bệnh kèm theo (nếu có)', from: ['Bệnh kèm theo'] },
   ];
-  const baSyncState = new WeakMap();
-  const baSyncTries = new WeakMap();
+  // Theo từng ô đích: seen = mã nguồn đã xử lý (bác sĩ xoá thì không điền lại), auto = mã do script điền
+  let baSyncState = new WeakMap(), baSyncKey = null;
   let baSyncBusy = false, baSyncLast = 0;
   function baIcdField(root, label) {
     for (const f of root.querySelectorAll('.lc-layout-field')) {
@@ -10621,17 +10675,46 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     }
     return null;
   }
-  function baIcdValue(field) {
-    const v = field ? field.querySelector('.icd-search-container ng-select .ng-value') : null;
+  function baIcdCode(row) {
+    const v = row.querySelector('.ng-value');
     if (!v) return '';
     const c = baNorm(v.textContent).replace(/[×]/g, '').trim().split(/\s|-/)[0];
     return /^[A-Za-z]\d/.test(c) ? c : '';
+  }
+  const baIcdNameInput = (row) => { const tr = row.closest('tr'); return tr ? tr.querySelector('input.icd-name-input') : null; };
+  function baIcdList(field) {
+    const out = [];
+    banIcdRows(field).forEach((row) => {
+      const code = baIcdCode(row);
+      if (!code || out.some((x) => x.code === code)) return;
+      const n = baIcdNameInput(row);
+      out.push({ code, name: n ? (n.value || n.getAttribute('title') || '').trim() : '' });
+    });
+    return out;
+  }
+  async function baIcdPut(field, row, item) {
+    if (!row) {
+      const icon = field.querySelector('button .fa-plus');
+      if (!icon) return false;
+      const n = banIcdRows(field).length;
+      icon.closest('button').click();
+      if (!(await baWaitFor(() => banIcdRows(field).length > n, 2000, 100))) return false;
+      row = banIcdRows(field).find((r) => !r.querySelector('.ng-value'));
+      if (!row) return false;
+    }
+    if (!(await banPickIcd(row, item.code)) || baIcdCode(row) !== item.code) return false;
+    await baSleep(400); // chờ web tự điền tên bệnh rồi chép tên bên nguồn
+    const name = baIcdNameInput(row);
+    if (name && !name.disabled && item.name && name.value !== item.name) setNativeValue(name, item.name);
+    return true;
   }
   async function baIcdSyncTick() {
     if (baSyncBusy || !hlxFeatOn('benhan')) return;
     const now = Date.now();
     if (now - baSyncLast < 900) return;
     baSyncLast = now;
+    const key = ipdVisitKey();
+    if (key !== baSyncKey) { baSyncKey = key; baSyncState = new WeakMap(); return; }
     const root = blRoot();
     if (!root) return;
     if (document.querySelector('.ng-dropdown-panel')) return;
@@ -10640,25 +10723,31 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     for (const m of BA_ICD_SYNC) {
       const to = baIcdField(root, m.to);
       if (!to) continue;
-      let src = '';
-      for (const lb of m.from) { const c = baIcdValue(baIcdField(root, lb)); if (c) { src = c; break; } }
-      if (!src) continue;
-      const cur = baIcdValue(to);
-      const last = baSyncState.get(to) || '';
-      if (cur === src) { baSyncState.set(to, src); continue; }
-      if (cur && cur !== last) continue;
-      if (!cur && last === src) continue;
-      if (last !== src) baSyncTries.set(to, 0);
-      const tries = baSyncTries.get(to) || 0;
-      if (tries >= 2) continue;
-      const sel = to.querySelector('.icd-search-container ng-select');
-      if (!sel) continue;
+      let src = [];
+      for (const lb of m.from) {
+        const f = baIcdField(root, lb);
+        src = f ? baIcdList(f) : [];
+        if (src.length) break;
+      }
+      if (!src.length) continue;
+      let st = baSyncState.get(to);
+      if (!st) { st = { seen: new Set(), auto: new Set(), tries: new Map() }; baSyncState.set(to, st); }
+      const codes = src.map((x) => x.code);
+      st.seen.forEach((c) => { if (codes.indexOf(c) === -1) st.seen.delete(c); });
+      const rows = banIcdRows(to);
+      const have = rows.map(baIcdCode);
+      have.forEach((c) => { if (codes.indexOf(c) !== -1) st.seen.add(c); });
+      const item = src.find((x) => !st.seen.has(x.code) && (st.tries.get(x.code) || 0) < 2);
+      if (!item) continue;
+      // ưu tiên thay mã script đã điền mà bên nguồn không còn, rồi tới ô trống
+      const row = rows.find((r, i) => have[i] && st.auto.has(have[i]) && codes.indexOf(have[i]) === -1) ||
+        rows.find((r) => !r.querySelector('.ng-value'));
+      if (!row && !to.querySelector('button .fa-plus')) continue;
       baSyncBusy = true;
       const prev = document.activeElement;
       try {
-        baSyncTries.set(to, tries + 1);
-        const ok = await banPickIcd(sel, src);
-        if (ok) { baSyncState.set(to, src); baSyncTries.set(to, 0); }
+        st.tries.set(item.code, (st.tries.get(item.code) || 0) + 1);
+        if (await baIcdPut(to, row, item)) { st.seen.add(item.code); st.auto.add(item.code); st.tries.delete(item.code); }
       } catch (err) {
       } finally {
         baSyncBusy = false;
@@ -11611,11 +11700,13 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     ul.parentNode.insertBefore(hlxTabPh, ul);
     if (!window.__hlxTabBound) {
       window.__hlxTabBound = true;
+      // gộp sự kiện cuộn: tối đa 1 lần cập nhật mỗi khung hình, thêm 1 lần chốt sau khi ngừng cuộn
+      let hlxScrollRaf = 0, hlxScrollEnd = 0;
       window.addEventListener('scroll', () => {
-        hlxSafe(hlxTabUpdate);
-        window.requestAnimationFrame(() => hlxSafe(hlxTabUpdate));
-        window.setTimeout(() => hlxSafe(hlxTabUpdate), 150);
-      }, true);
+        if (!hlxScrollRaf) hlxScrollRaf = window.requestAnimationFrame(() => { hlxScrollRaf = 0; hlxSafe(hlxTabUpdate); });
+        window.clearTimeout(hlxScrollEnd);
+        hlxScrollEnd = window.setTimeout(() => hlxSafe(hlxTabUpdate), 150);
+      }, { capture: true, passive: true });
       window.addEventListener('resize', () => hlxSafe(hlxTabUpdate));
     }
     try {
@@ -13416,7 +13507,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
       if (!scanned.length) { ddiCatSetMsg('⚠ Không đọc được thuốc nào từ ô “Thuốc”. Hãy mở tab Đơn thuốc rồi thử lại.'); return; }
       const keyOf = (n) => hlxDoseKey(n);
       const have = new Set(ddiCatLoad().names.map(keyOf));
-      const names = ddiCatLoad().names.concat(scanned.filter((n) => !have.has(keyOf(n))));
+      const names = Array.from(new Map(ddiCatLoad().names.concat(scanned.filter((n) => !have.has(keyOf(n)))).map((n) => [keyOf(n), hlxDoseClean(n)])).values());
       const now = Date.now();
       ddiCatSave({ t: now, scan: now, names });
       ddiAliasVer++;
@@ -13779,9 +13870,9 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     if (ddiCatBusy || typeof GM_xmlhttpRequest !== 'function') return;
     if (!force && xtCatTried && !xtDue(+hlxStoreGet(XT_CAT_KEY) || 0, xtCatTried)) return;
     xtCatTried = Date.now();
-    GM_xmlhttpRequest({ method: 'GET', url: XT_CAT_URL + '?t=' + Date.now(), timeout: 30000, onload: (res) => {
+    const get = (url, fallback) => GM_xmlhttpRequest({ method: 'GET', url: url, timeout: 30000, onerror: fallback, ontimeout: fallback, onload: (res) => {
       try {
-        if (res.status !== 200) return;
+        if (res.status !== 200) { if (fallback) fallback(); return; }
         const j = JSON.parse(res.responseText);
         if (!Array.isArray(j.names)) return;
         const c = ddiCatLoad(), have = new Set(c.names.map((n) => hlxDoseKey(n)));
@@ -13794,6 +13885,8 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
         hlxStoreSet(XT_CAT_KEY, String(Date.now()));
       } catch (err) {}
     } });
+    // đọc từ Worker trước, lỗi hoặc chưa có thì đọc file trên GitHub
+    get('https://helixfast-admin.dhabolero.workers.dev/xt-data?name=danhmuc', () => get(XT_CAT_URL + '?t=' + Date.now()));
   }
   function xtStats() {
     const c = ddiCatLoad(), g = ddiGraphLoad();
@@ -13845,7 +13938,13 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
   let xtData = null, xtSig = '', xtHidden = '', xtBusy = false, xtLastTry = 0;
   function xtLoad() {
     if (!xtData) { try { xtData = JSON.parse(hlxStoreGet(XT_KEY) || 'null'); } catch (err) {} if (!xtData || !Array.isArray(xtData.rules)) xtData = { rules: [], src: '', t: 0 }; }
+    xtData.rules.forEach(xtFixIcd);
     return xtData;
+  }
+  // Trimetazidin: dùng mã chi tiết I20.8, I25.9 thay cho I20, I25 (áp cả khi tải lại bộ luật)
+  function xtFixIcd(r) {
+    if (!r || !r.icd || !/trimetazidin/i.test(r.thuoc || '')) return;
+    r.icd = String(r.icd).replace(/\bI20\b(?!\.)/g, 'I20.8').replace(/\bI25\b(?!\.)/g, 'I25.9');
   }
   // tự tải mỗi ngày từ 8:00; lỗi thì 15 phút sau thử lại. HIS đóng lúc 8h thì tải ngay khi mở lại
   function xtDue(last, tried) {
@@ -14454,7 +14553,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
         if (box || !create) return box;
         box = document.createElement('div');
         box.id = 'hlx-repeat-box';
-        box.style.cssText = 'position:fixed;right:12px;bottom:56px;z-index:2147483647;width:340px;max-height:45vh;overflow-y:auto;background:#fff8e1;color:#4e342e;border:1px solid #ffb300;border-left:5px solid #ff8f00;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.25);padding:8px 10px;font-size:12px;line-height:1.4';
+        box.style.cssText = 'position:fixed;right:12px;bottom:130px;z-index:2147483647;width:340px;max-height:45vh;overflow-y:auto;background:#fff8e1;color:#4e342e;border:1px solid #ffb300;border-left:5px solid #ff8f00;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.25);padding:8px 10px;font-size:12px;line-height:1.4';
         const head = document.createElement('div');
         head.style.cssText = 'display:flex;justify-content:space-between;font-weight:700;margin-bottom:4px';
         head.textContent = '⚠ Chỉ định đã từng làm (vẫn thêm)';
@@ -14490,7 +14589,34 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
         line.addEventListener('mouseenter', () => { line.style.background = hover; });
         line.addEventListener('mouseleave', () => { line.style.background = base; });
         line.textContent = (isToday ? 'HÔM NAY: ' : '') + text;
+        if (isToday) {
+            // Đếm số lần có ngày hôm nay trong thông báo của HIS
+            const note = document.createElement('div');
+            note.style.cssText = 'font-weight:700;color:#c62828';
+            note.textContent = 'Đã làm CLS này ' + (text.split(today).length - 1) + ' lần/ngày';
+            line.appendChild(note);
+        }
         getRepeatBox(true).appendChild(line);
+        if (isToday) return; // trùng trong ngày: giữ lại đến khi bấm ✕
+        // Trùng khác ngày: đếm lùi 5s rồi tự ẩn (đang rê chuột vào thì tạm dừng)
+        let left = 5;
+        const timer = document.createElement('span');
+        timer.style.cssText = 'float:right;margin-left:6px;font-weight:700;color:#e65100';
+        timer.textContent = left + 's';
+        line.prepend(timer);
+        const tick = () => {
+            const box = line.parentElement;
+            if (!box || !line.isConnected) return;
+            if (!line.matches(':hover')) left--;
+            if (left > 0) {
+                timer.textContent = left + 's';
+                setTimeout(tick, 1000);
+                return;
+            }
+            line.remove();
+            if (box.children.length <= 1) box.remove();
+        };
+        setTimeout(tick, 1000);
     }
 
     async function afterClick(keyword, prev, dir, timeout = 8000) {
@@ -14616,7 +14742,8 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
             if (item.count >= 1) added++; else missed.push(kw);
         }
 
-        const allActive = keywords.length > 0 && missed.length === 0 &&
+        // Chỉ bỏ chọn khi nút đang có ✓; chưa tích mà đã chỉ định rồi thì chỉ đánh dấu
+        const allActive = !!btn && btn.textContent.startsWith('✓') && keywords.length > 0 && missed.length === 0 &&
             infos.length === keywords.length && added === 0 && infos.every(i => i.count >= 1);
         const target = allActive ? 0 : 1;
         let okCount = 0;
@@ -14914,6 +15041,10 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
             const prev = t.previousElementSibling;
             if (!prev || !prev.querySelector('#specify-search-kw')) t.remove();
         });
+        // Rời DS chỉ định (đổi tab / đóng cửa sổ) thì xóa dấu ✓ vì có thể đã sửa ở nơi khác
+        const stale = Array.from(document.querySelectorAll('.cls-qs-toolbar')).some((t) =>
+            !t.getClientRects().length && Array.from(t.querySelectorAll('button')).some((b) => b.textContent.startsWith('✓')));
+        if (stale) clsResetSelectionState();
         const searchForm = getSearchForm();
         if (!searchForm) return;
 
@@ -14939,6 +15070,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
         const nxt = header.nextElementSibling;
         if (nxt && nxt.classList.contains('cls-qs-toolbar')) return;
 
+        GROUPS.forEach((g) => { if (g.sub) g.sub.forEach((o) => { o.active = false; }); });
         const toolbar = document.createElement('div');
         toolbar.className = 'cls-qs-toolbar';
         Object.assign(toolbar.style, {
@@ -15021,6 +15153,28 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
         applyQsFilter(toolbar);
         header.parentNode.insertBefore(toolbar, header.nextSibling);
     }
+
+    // Người dùng tự bấm nút xóa (−) trên dòng dịch vụ -> bỏ dấu ✓ (click do script tạo ra thì bỏ qua)
+    document.addEventListener('click', (e) => {
+        if (!e.isTrusted || !e.target.closest) return;
+        const b = e.target.closest('button');
+        const row = b && b.querySelector('i.fa-minus-circle') && b.closest('tr');
+        const toolbar = row && getToolbar();
+        if (!toolbar) return;
+        const has = (kws) => !!kws && kws.some((k) => findBestMatchingRow(k) === row);
+        const untick = (label, color) => toolbar.querySelectorAll('button').forEach((x) => {
+            if (x.dataset.origLabel === label && x.textContent.startsWith('✓')) setBtnActive(x, color, false);
+        });
+        GROUPS.forEach((g) => {
+            if (has(g.keywords)) untick(g.label, g.color);
+            if (!g.sub) return;
+            let changed = false;
+            g.sub.forEach((o) => { if (o.active && has(o.keywords)) { o.active = false; changed = true; } });
+            if (changed) toolbar.querySelectorAll('button').forEach((x) => {
+                if (x.dataset.origLabel === g.label + ' ▾') updateSubMenuParentState(g, x);
+            });
+        });
+    }, true);
 
     let clsQsTimer = null;
     function scheduleEnsure() {
@@ -15479,13 +15633,13 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
   setInterval(() => {
     if (localStorage.getItem('helixfast_enabled') === '0') return;
     const orderPairs = Array.from(document.querySelectorAll(SRC), (cal) => [cal, (cal.closest('.p-dialog') || document).querySelector(DST)]);
-    orderPairs.concat(bedsidePairs()).forEach(([cal, dst]) => {
+    orderPairs.map(([c, d]) => [c, d, false]).concat(bedsidePairs().map(([c, d]) => [c, d, true])).forEach(([cal, dst, add5]) => {
       const src = cal.querySelector('input');
       if (!src || !RE.test(src.value)) return;
       const before = last.get(cal);
       last.set(cal, src.value);
       if (before === undefined || before === src.value || !touched.has(cal)) return;
-      const next = plus5(src.value);
+      const next = add5 ? plus5(src.value) : src.value; // CĐTH -> XML: y chang; TG bắt đầu -> kết thúc: +5 phút
       if (dst && !dst.disabled && next && dst.value !== next) write(dst, next);
     });
     touched.forEach((c) => { if (!c.isConnected) touched.delete(c); });
@@ -16249,4 +16403,170 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     checkSupply();
     checkFollowUp();
   }, 800);
+})();
+
+/* ==== Chống xuất toán: sửa chẩn đoán ở tab Khám bệnh (ngoại trú) / Tờ điều trị (nội trú, cấp cứu) rồi quay lại Đơn thuốc ==== */
+(function hlxIpdDxFix() {
+  'use strict';
+  const isExam = () => location.pathname.indexOf('/his/medical-examination') !== -1;
+  const tabDx = () => (isExam() ? '#examination' : '#treatment_file');
+  const tabRx = () => (isExam() ? '#pharmacy' : '#medical_pharmacy');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const norm = (s) => String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim();
+  const vis = (el) => !!el && el.getClientRects().length > 0;
+  const tabLink = (href) => [...document.querySelectorAll('a[data-toggle="tab"][href="' + href + '"]')].find(vis);
+  let busy = false;
+
+  function toast(text) {
+    const t = document.createElement('div');
+    t.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:100005;background:#1e40af;color:#fff;border-radius:8px;padding:9px 16px;font:600 13px system-ui';
+    t.textContent = text;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 4500);
+  }
+  async function until(fn, ms) {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) { const v = fn(); if (v) return v; }
+    return null;
+  }
+  // Ngoại trú: nhãn ô chẩn đoán có thể kèm ký hiệu/nút con, hoặc là "Chẩn đoán ICD"
+  const DX_LABEL = /^Chẩn đoán( ICD)?\s*(\(\s*\*\s*\)|[*:])*$/;
+  const isDxLabel = (l) => !!l && [l.getAttribute('title'), l.firstChild && l.firstChild.textContent, l.textContent]
+    .some((t) => DX_LABEL.test(norm(t)));
+  const dxBox = () => {
+    const boxes = [...document.querySelectorAll('app-icd-selector')].filter(vis);
+    const byLabel = boxes.find((b) => {
+      const g = b.closest('.ui-form-group');
+      return isDxLabel(g && g.querySelector('.inline-label'));
+    });
+    // Dự phòng cho tab Khám bệnh: vùng ICD nằm trong fieldset.exam-start-lock
+    return byLabel || (isExam() ? boxes.find((b) => b.closest('#examination fieldset.exam-start-lock, app-examination fieldset.exam-start-lock')) : undefined);
+  };
+  const rowsOf = (box) => [...box.querySelectorAll('.icd-search-container ng-select')];
+  const valueOf = (row) => { const v = row.querySelector('.ng-value'); return v ? norm(v.textContent) : ''; };
+  const codeRe = (icd) => new RegExp('^\\s*[×x]?\\s*' + icd.replace(/\./g, '\\.') + '(?![A-Za-z0-9.])', 'i');
+
+  // Ô trống đầu tiên tính từ ô 1; hết ô thì bấm "+"
+  async function emptyRow(box) {
+    const find = () => rowsOf(box).find((r) => !valueOf(r));
+    if (find()) return find();
+    const icon = box.querySelector('button .fa-plus');
+    if (!icon) return null;
+    icon.closest('button').click();
+    return until(find, 3000);
+  }
+
+  async function typeIcd(row, icd) {
+    const inp = row.querySelector('input[role="combobox"]');
+    if (!inp) return false;
+    const set = (v) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, v);
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    inp.focus(); inp.click();
+    await sleep(120);
+    set(icd);
+    const re = codeRe(icd);
+    const opts = await until(() => {
+      const o = [...document.querySelectorAll('.ng-dropdown-panel .ng-option')].filter((x) => re.test(norm(x.textContent)));
+      return o.length ? o : null;
+    }, 3500);
+    if (!opts || opts.length !== 1) { set(''); inp.blur(); return false; }
+    opts[0].click();
+    return !!(await until(() => re.test(valueOf(row)), 2000));
+  }
+
+  const backToRx = () => { const a = tabLink(tabRx()); if (a) a.click(); };
+
+  async function run(icd) {
+    busy = true;
+    try {
+      tabLink(tabDx()).click();
+      const box = await until(dxBox, 3000);
+      if (!box) return toast('Không thấy ô Chẩn đoán');
+      if (box.closest('fieldset:disabled')) return toast('Ô chẩn đoán đang khoá, vui lòng bấm Bắt đầu khám rồi thử lại');
+      if (icd && rowsOf(box).some((r) => codeRe(icd).test(valueOf(r)))) { backToRx(); return toast(icd + ' đã có sẵn trong chẩn đoán'); }
+      const row = await emptyRow(box);
+      if (!row) return toast('Không thêm được dòng ICD, vui lòng tự thêm');
+      row.scrollIntoView({ block: 'center' });
+      if (icd) {
+        if (!(await typeIcd(row, icd))) return toast('Chưa điền được ' + icd + ', vui lòng tự chọn');
+        await sleep(500); // chờ web điền tên bệnh
+        backToRx();
+        return toast('Đã thêm ' + icd + ' vào chẩn đoán (chưa Lưu)');
+      }
+      // Sửa chẩn đoán: chờ bác sĩ chọn mã xong mới quay lại
+      const inp = row.querySelector('input[role="combobox"]');
+      if (inp) { inp.focus(); inp.click(); }
+      toast('Chọn mã ICD, chọn xong sẽ tự quay lại Đơn thuốc');
+      const done = await until(() => !vis(row) || valueOf(row), 120000);
+      if (done && vis(row)) { await sleep(500); backToRx(); }
+    } finally {
+      busy = false;
+    }
+  }
+
+  window.addEventListener('click', (e) => {
+    if (!/\/his\/(ipd|emergency|medical-examination)/.test(location.pathname)) return;
+    if (window.__hlxIsEnabled && !window.__hlxIsEnabled()) return;
+    const btn = e.target.closest && e.target.closest('button, a');
+    if (!btn) return;
+    const text = norm(btn.textContent);
+    const add = text.match(/^\+\s*([A-Z]\d{2}(?:\.\d{1,2})?)$/);
+    if (!add && !/Sửa chẩn đoán$/.test(text)) return;
+    let p = btn.parentElement;
+    while (p && p !== document.body && !p.textContent.includes('Chống xuất toán BHYT')) p = p.parentElement;
+    if (!p || p === document.body || !tabLink(tabDx()) || !tabLink(tabRx())) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!busy) run(add ? add[1] : '');
+  }, true);
+})();
+
+/* ==== Chống xuất toán ở ngoại trú: điền chẩn đoán xong thì tự quay lại tab Đơn thuốc ==== */
+(function hlxExamDxReturn() {
+  'use strict';
+  const norm = (s) => String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim();
+  let timer = null;
+  const stop = () => { clearInterval(timer); timer = null; };
+  // null = chưa thấy ô Chẩn đoán
+  function codes() {
+    const boxes = [...document.querySelectorAll('app-icd-selector')].filter((b) => {
+      const g = b.closest('.ui-form-group'), l = g && g.querySelector('.inline-label');
+      return l && l.firstChild && norm(l.firstChild.textContent) === 'Chẩn đoán';
+    });
+    if (!boxes.length) return null;
+    return boxes.flatMap((b) => [...b.querySelectorAll('.icd-search-container .ng-value')])
+      .map((v) => (norm(v.textContent).match(/[A-Z]\d{2}(\.\d{1,2})?/) || [''])[0]).filter(Boolean);
+  }
+
+  window.addEventListener('click', (e) => {
+    if (!e.target.closest) return;
+    // Bác sĩ tự bấm sang tab khác thì thôi, không kéo về
+    if (e.isTrusted && e.target.closest('a[data-toggle="tab"]')) return stop();
+    if (location.pathname.indexOf('/his/medical-examination') === -1) return;
+    if (window.__hlxIsEnabled && !window.__hlxIsEnabled()) return;
+    const btn = e.target.closest('button, a');
+    if (!btn) return;
+    const text = norm(btn.textContent);
+    const add = text.match(/^\+\s*([A-Z]\d{2}(?:\.\d{1,2})?)$/);
+    if (!add && !/Sửa chẩn đoán$/.test(text)) return;
+    let p = btn.parentElement;
+    while (p && p !== document.body && !p.textContent.includes('Chống xuất toán BHYT')) p = p.parentElement;
+    if (!p || p === document.body) return;
+    stop();
+    let base = codes(), ready = 0;
+    const end = Date.now() + (add ? 20000 : 120000);
+    timer = setInterval(() => {
+      if (Date.now() > end) return stop();
+      const now = codes();
+      if (!now) return;
+      if (!base) { base = now; return; }
+      const done = add ? now.includes(add[1]) : now.some((c) => !base.includes(c));
+      if (!done) { ready = 0; return; }
+      if (++ready < 4) return; // chờ khoảng 1 giây cho web điền tên bệnh
+      stop();
+      const tab = [...document.querySelectorAll('a[data-toggle="tab"][href="#pharmacy"]')].find((a) => a.getClientRects().length);
+      if (tab) tab.click();
+    }, 300);
+  }, true);
 })();
