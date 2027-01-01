@@ -102,13 +102,14 @@ function draw() {
     const live = min !== null && min < 35;
     cell(el('span', min === null ? '—' : live ? '● Online' : 'Offline', 'tag' + (live ? ' pro' : '')), min === null ? '' : 'lúc ' + new Date(d.ts).toLocaleString('vi-VN'));
     cell(el('span', d.ver || '—', 'tag' + (d.ver ? (d.ver === newest ? ' pro' : ' trial') : '')), d.ver && d.ver !== newest ? 'bản cũ' : '');
-    cell(day(d.seen), d.first ? 'từ ' + day(d.first) : '');
+    cell(day(d.seen), [d.first ? 'từ ' + day(d.first) : '', d.bound ? '🔐 đã khóa máy' : 'chưa khóa máy', d.lockAt ? '⚠ chặn máy lạ ' + day(d.lockAt) : ''].filter(Boolean).join(' · '));
     const td = tr.insertCell();
     const add = (label, f) => { const b = el('button', label); b.onclick = () => run(f); td.append(b); };
     const act = async (action, extra) => { await api('/device', { mid: d.mid, action, ...extra }); await load(); };
     add('✏️ Tên', async () => { const name = prompt('Tên người sở hữu', d.name || ''); if (name !== null) await act('name', { name }); });
     add('🎁 +1 năm', async () => { if (confirm('Tặng thêm 1 năm Pro cho ' + (d.name || d.mid) + '?')) await act('gift'); });
     if (!ever) add('♾️ Vĩnh viễn', () => lifetime(d));
+    if (d.bound) add('🔓 Duyệt lại máy', async () => { if (confirm('Cho ' + (d.name || d.mid) + ' đăng ký lại khóa máy? Sau đó mở HIS trên đúng máy đó ngay.')) await act('unbind'); });
     if (on) add('Về Free', async () => { if (confirm('Thu hồi Pro của ' + (d.name || d.mid) + '?')) await act('revoke'); });
   });
 }
