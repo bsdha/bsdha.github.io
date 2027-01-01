@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Helixfast
 // @namespace    https://his.benhvienbinhduong.org.vn/
-// @version      2.61
+// @version      2.63
 // @description  Tiện ích Helix
 // @match        https://his.benhvienbinhduong.org.vn/*
 // @run-at       document-start
@@ -82,7 +82,7 @@ const hlxCan = (feat, group) => !HLX_ACCESS || HLX_ACCESS.tier(feat, group);
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.61';
+  const HELIXFAST_VERSION = '2.62';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
@@ -7719,6 +7719,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     const lic = hlxPaidStatus();
     const r = await hlxAdminReq(path || '/ping', { mid: hlxGetMachineCode(), user: hlxUser(), ver: HLX_BUILD, proExp: lic.valid && lic.tier === 'adv' ? lic.exp : 0, dk: hlxDevKey() });
     hlxDevLocked = !!r.locked;
+    if (r.locked) hlxOfferNewMid();
     if (r.token && (!lic.valid || lic.tier !== 'adv' || lic.exp < r.exp)) hlxActivateLicense(r.token);
     if (r.proToken) hlxStoreSet(HELIXFAST_PRO_TOKEN_KEY, r.proToken); else hlxStoreSet(HELIXFAST_PRO_TOKEN_KEY, '');
     if (r.revoked && lic.valid) {
@@ -7731,6 +7732,23 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
       hlxProDone(r.exp);
     }
     return r;
+  }
+  // Hai máy cùng cấu hình có thể trùng mã: cho máy bị chặn nhận mã mới (hỏi 1 lần mỗi phiên tab)
+  function hlxOfferNewMid() {
+    try { if (sessionStorage.getItem('hlx-mid-asked')) return; sessionStorage.setItem('hlx-mid-asked', '1'); } catch (err) { return; }
+    const old = hlxGetMachineCode();
+    const ask = 'Helixfast: mã máy ' + old + ' đang được một máy khác giữ.\n\n'
+      + '• Nếu đây là MÁY KHÁC (ví dụ hai máy giống nhau): bấm OK để tạo mã mới.\n'
+      + '• Nếu đây là máy Pro của bạn vừa cài lại hoặc đổi trình duyệt: bấm Hủy và nhờ Admin "Duyệt lại máy".';
+    if (!confirm(ask)) return;
+    const mid = 'HLF-' + Array.from(crypto.getRandomValues(new Uint8Array(4))).map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    hlxStoreSet(HLX_MID_KEY, mid);
+    // mã kích hoạt và phiên Pro cũ thuộc về mã máy cũ
+    hlxStoreSet(HELIXFAST_LICENSE_TOKEN_KEY, '');
+    hlxStoreSet(HELIXFAST_PRO_TOKEN_KEY, '');
+    try { localStorage.removeItem(HELIXFAST_LICENSE_TOKEN_KEY); } catch (err) {}
+    alert('Mã máy mới: ' + mid + '\nNếu máy này cần Pro, gửi mã này cho Admin. Trang sẽ tải lại.');
+    location.reload();
   }
   function hlxProDone(exp) {
     const el = (tag, css, text) => { const e = document.createElement(tag); e.style.cssText = css; if (text) e.textContent = text; return e; };
