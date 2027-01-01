@@ -82,7 +82,7 @@ const hlxCan = (feat, group) => !HLX_ACCESS || HLX_ACCESS.tier(feat, group);
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.62';
+  const HELIXFAST_VERSION = '2.63';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
