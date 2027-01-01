@@ -27,6 +27,10 @@
     KEY_PATH[key] = path;
   });
 
+  PATH_MAP['/rubik'] = 'rubik';
+  PATH_MAP['/rubik/'] = 'rubik';
+  KEY_PATH['rubik'] = '/rubik';
+
   // Danh sách bệnh nhân nội trú (bảng sinh hiệu đi buồng) — tính năng đã hoạt động thật.
   PATH_MAP['/checklist-theo-doi'] = 'ckforms';
   PATH_MAP['/checklist-theo-doi/'] = 'ckforms';
