@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Helixfast
 // @namespace    https://his.benhvienbinhduong.org.vn/
-// @version      2.60
+// @version      2.61
 // @description  Tiện ích Helix
 // @match        https://his.benhvienbinhduong.org.vn/*
 // @run-at       document-start
@@ -82,7 +82,7 @@ const hlxCan = (feat, group) => !HLX_ACCESS || HLX_ACCESS.tier(feat, group);
 (function () {
   'use strict';
 
-  const HELIXFAST_VERSION = '2.60';
+  const HELIXFAST_VERSION = '2.61';
   const HLX_UPDATE_META_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.meta.js';
   const HLX_UPDATE_USER_URL = 'https://raw.githubusercontent.com/bsdha/bsdha.github.io/refs/heads/main/helix/helixfast.user.js';
   const hlxUpdState = { remote: null, hasNew: false, error: false, checked: false };
@@ -4375,7 +4375,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     await hlxDoseSleep(450);
     let last = -1, same = 0;
     const t0 = Date.now();
-    while (Date.now() - t0 < 3000 && same < 2) {
+    while (Date.now() - t0 < 3000 && same < 2 && !(q && hlxDoseScanStop)) {
       const menu = dd.querySelector('.menu');
       if (menu) menu.scrollTop = menu.scrollHeight;
       await hlxDoseSleep(200);
@@ -4989,6 +4989,18 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
   const hlxProModuleCache = {};
   const hlxProModuleFn = {};
 
+  // Khóa riêng của máy: chỉ nằm trong kho của Tampermonkey (trang web không đọc được), không đồng bộ
+  function hlxDevKey() {
+    try {
+      let k = GM_getValue('hlx_dev_key_v1', '');
+      if (!/^[a-f0-9]{64}$/.test(k)) {
+        k = Array.from(crypto.getRandomValues(new Uint8Array(32))).map((b) => b.toString(16).padStart(2, '0')).join('');
+        GM_setValue('hlx_dev_key_v1', k);
+      }
+      return k;
+    } catch (err) { return ''; }
+  }
+  let hlxDevLocked = false;
   async function hlxProApi(path, body) {
     const r = await fetch(HELIXFAST_PRO_API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json();
@@ -5008,7 +5020,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     let proToken = hlxStoreGet(HELIXFAST_PRO_TOKEN_KEY);
     const mid = hlxGetMachineCode();
     const tryFetch = async (tok) => {
-      const r = await hlxProApi('/pro-bundle', { mid, proToken: tok, id });
+      const r = await hlxProApi('/pro-bundle', { mid, proToken: tok, id, dk: hlxDevKey() });
       const key = await hlxProAesKey(tok);
       const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: hlxB64ToBytes(r.iv) }, key, hlxB64ToBytes(r.ct));
       const obj = JSON.parse(new TextDecoder().decode(plainBuf));
@@ -5021,7 +5033,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     } catch (e) {
       const sync = await hlxProSync('/ping').catch(() => null);
       proToken = hlxStoreGet(HELIXFAST_PRO_TOKEN_KEY);
-      if (!proToken) throw new Error('Chưa lấy được phiên Pro cho máy này, thử lại sau.');
+      if (!proToken) throw new Error(hlxDevLocked ? 'Máy này chưa được duyệt. Gửi mã ' + mid + ' cho Admin để duyệt lại.' : 'Chưa lấy được phiên Pro cho máy này, thử lại sau.');
       return await tryFetch(proToken);
     }
   }
@@ -7702,10 +7714,11 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     });
   }, 500);
 
-  const HLX_BUILD = ((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '?') + ' (2026-12-30)';
+  const HLX_BUILD = ((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '?') + ' (2027-01-01)';
   async function hlxProSync(path) {
     const lic = hlxPaidStatus();
-    const r = await hlxAdminReq(path || '/ping', { mid: hlxGetMachineCode(), user: hlxUser(), ver: HLX_BUILD, proExp: lic.valid && lic.tier === 'adv' ? lic.exp : 0 });
+    const r = await hlxAdminReq(path || '/ping', { mid: hlxGetMachineCode(), user: hlxUser(), ver: HLX_BUILD, proExp: lic.valid && lic.tier === 'adv' ? lic.exp : 0, dk: hlxDevKey() });
+    hlxDevLocked = !!r.locked;
     if (r.token && (!lic.valid || lic.tier !== 'adv' || lic.exp < r.exp)) hlxActivateLicense(r.token);
     if (r.proToken) hlxStoreSet(HELIXFAST_PRO_TOKEN_KEY, r.proToken); else hlxStoreSet(HELIXFAST_PRO_TOKEN_KEY, '');
     if (r.revoked && lic.valid) {
@@ -10667,7 +10680,10 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
   ];
   // Theo từng ô đích: seen = mã nguồn đã xử lý (bác sĩ xoá thì không điền lại), auto = mã do script điền
   let baSyncState = new WeakMap(), baSyncKey = null;
-  let baSyncBusy = false, baSyncLast = 0;
+  let baSyncBusy = false, baSyncUserAt = 0;
+  // Bác sĩ đang gõ/bấm thì tạm dừng để không giành con trỏ
+  ['keydown', 'mousedown'].forEach((t) => document.addEventListener(t, (e) => { if (e.isTrusted) baSyncUserAt = Date.now(); }, true));
+  const baSyncUserActive = () => Date.now() - baSyncUserAt < 700;
   function baIcdField(root, label) {
     for (const f of root.querySelectorAll('.lc-layout-field')) {
       const lb = f.querySelector('label');
@@ -10695,31 +10711,17 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
   async function baIcdPut(field, row, item) {
     if (!row) {
       const icon = field.querySelector('button .fa-plus');
-      if (!icon) return false;
+      if (!icon) return null;
       const n = banIcdRows(field).length;
       icon.closest('button').click();
-      if (!(await baWaitFor(() => banIcdRows(field).length > n, 2000, 100))) return false;
+      if (!(await baWaitFor(() => banIcdRows(field).length > n, 2000, 50))) return null;
       row = banIcdRows(field).find((r) => !r.querySelector('.ng-value'));
-      if (!row) return false;
+      if (!row) return null;
     }
-    if (!(await banPickIcd(row, item.code)) || baIcdCode(row) !== item.code) return false;
-    await baSleep(400); // chờ web tự điền tên bệnh rồi chép tên bên nguồn
-    const name = baIcdNameInput(row);
-    if (name && !name.disabled && item.name && name.value !== item.name) setNativeValue(name, item.name);
-    return true;
+    return (await banPickIcd(row, item.code)) && baIcdCode(row) === item.code ? row : null;
   }
-  async function baIcdSyncTick() {
-    if (baSyncBusy || !hlxFeatOn('benhan')) return;
-    const now = Date.now();
-    if (now - baSyncLast < 900) return;
-    baSyncLast = now;
-    const key = ipdVisitKey();
-    if (key !== baSyncKey) { baSyncKey = key; baSyncState = new WeakMap(); return; }
-    const root = blRoot();
-    if (!root) return;
-    if (document.querySelector('.ng-dropdown-panel')) return;
-    const ae = document.activeElement;
-    if (ae && ae !== document.body && /^(TEXTAREA|INPUT)$/.test(ae.tagName) && !(ae.getAttribute('role') === 'combobox')) return;
+  // Chọn 1 mã còn thiếu; trả về false khi không còn gì để điền
+  async function baIcdSyncNext(root, filled) {
     for (const m of BA_ICD_SYNC) {
       const to = baIcdField(root, m.to);
       if (!to) continue;
@@ -10743,17 +10745,35 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
       const row = rows.find((r, i) => have[i] && st.auto.has(have[i]) && codes.indexOf(have[i]) === -1) ||
         rows.find((r) => !r.querySelector('.ng-value'));
       if (!row && !to.querySelector('button .fa-plus')) continue;
-      baSyncBusy = true;
-      const prev = document.activeElement;
-      try {
-        st.tries.set(item.code, (st.tries.get(item.code) || 0) + 1);
-        if (await baIcdPut(to, row, item)) { st.seen.add(item.code); st.auto.add(item.code); st.tries.delete(item.code); }
-      } catch (err) {
-      } finally {
-        baSyncBusy = false;
-        try { if (prev && prev !== document.body && prev.focus && prev.isConnected) prev.focus(); } catch (err) {}
-      }
-      return;
+      st.tries.set(item.code, (st.tries.get(item.code) || 0) + 1);
+      const done = await baIcdPut(to, row, item);
+      if (done) { st.seen.add(item.code); st.auto.add(item.code); st.tries.delete(item.code); filled.push({ row: done, item }); }
+      return true;
+    }
+    return false;
+  }
+  async function baIcdSyncTick() {
+    if (baSyncBusy || !hlxFeatOn('benhan')) return;
+    const key = ipdVisitKey();
+    if (key !== baSyncKey) { baSyncKey = key; baSyncState = new WeakMap(); return; }
+    const root = blRoot();
+    if (!root || baSyncUserActive() || document.querySelector('.ng-dropdown-panel')) return;
+    const prev = document.activeElement;
+    const filled = [];
+    baSyncBusy = true;
+    try {
+      // điền liền một lượt; dừng ngay nếu bác sĩ thao tác hoặc chuyển bệnh nhân
+      while (!baSyncUserActive() && ipdVisitKey() === key && root.isConnected && await baIcdSyncNext(root, filled)) {}
+      if (!filled.length) return;
+      await baSleep(400); // chờ web tự điền tên bệnh rồi chép tên bên nguồn
+      filled.forEach(({ row, item }) => {
+        const name = baIcdNameInput(row);
+        if (name && !name.disabled && item.name && baIcdCode(row) === item.code && name.value !== item.name) setNativeValue(name, item.name);
+      });
+    } catch (err) {
+    } finally {
+      baSyncBusy = false;
+      try { if (filled.length && !baSyncUserActive() && prev && prev !== document.body && prev.isConnected) prev.focus({ preventScroll: true }); } catch (err) {}
     }
   }
   async function banFillIcd(root, done) {
@@ -12818,7 +12838,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     const s = String(name || '');
     return /-\s*(lọ|tuýp|tuyp)\s*(\(|$)/i.test(s) || /(ophthalmic|nhỏ mắt|nhỏ mũi|xịt mũi|bôi ngoài da)/i.test(s);
   }
-  function hlxDdiAnalyze(drugs, custom, rules) {
+  function hlxDdiAnalyze(drugs, custom, rules, noPairs) {
     custom = custom || {};
     const list = drugs.map((d) => {
       const key = hlxDdiBrandKey(d.name);
@@ -12837,7 +12857,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     });
     const has = (d, arr) => arr.some((t) => d.tags.has(t));
     const issues = [];
-    for (let i = 0; i < list.length; i++) {
+    for (let i = 0; !noPairs && i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
         const X = list[i], Y = list[j];
         if (!X.tags.size || !Y.tags.size) continue;
@@ -13367,7 +13387,10 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     await hlxDoseSleep(30);
     const pairs = {};
     let n = 0;
-    texts.forEach((txtA, a) => {
+    let done = 0;
+    for (const [a, txtA] of texts) {
+      if (++done % 8 === 0) await hlxDoseSleep(0);
+      if (hlxDoseScanStop) return; // dừng giữa chừng thì giữ dữ liệu cũ
       stems.forEach((b) => {
         if (b === a || n >= 4000) return;
         const i = ddiFindWord(txtA, b);
@@ -13375,7 +13398,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
         pairs[a + '|' + b] = ('…' + txtA.slice(Math.max(0, i - 60), i + 110).trim() + '…');
         n++;
       });
-    });
+    }
     const ings = {};
     stems.forEach((st) => { ings[st] = ing.get(st); });
     try { hlxStoreSetRaw(HLX_DDI_GRAPH_KEY, JSON.stringify({ t: Date.now(), ings, pairs, nolabel })); } catch (err) {}
@@ -13466,6 +13489,24 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     ddiCatMsg = m;
     const el = document.getElementById('hlx-ddi-cat-msg');
     if (el) el.textContent = m;
+    const prog = document.getElementById('hlx-xt-prog');
+    if (prog && prog.firstChild) prog.firstChild.textContent = m;
+  }
+  // thông báo kết thúc, tự ẩn sau 8 giây
+  function ddiCatDone(text) {
+    const old = document.getElementById('hlx-xt-prog');
+    if (old) old.remove();
+    let t = document.getElementById('hlx-xt-done');
+    if (t) t.remove();
+    t = document.createElement('div');
+    t.id = 'hlx-xt-done';
+    t.title = 'Bấm để ẩn';
+    t.style.cssText = 'position:fixed;left:14px;bottom:14px;z-index:100002;max-width:420px;background:#166534;color:#fff;border-radius:10px;padding:10px 14px;font:13px/1.45 system-ui,sans-serif;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.3)';
+    if (/^[⚠⏹]/.test(text)) t.style.background = '#92400e';
+    t.textContent = text;
+    t.onclick = () => t.remove();
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 8000);
   }
   function ddiCatCompute(force) {
     const c = ddiCatLoad();
@@ -13504,6 +13545,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
         if (nm && !seen.has(k)) seen.set(k, nm);
       });
       const scanned = Array.from(seen.values());
+      const stopped = hlxDoseScanStop;
       if (!scanned.length) { ddiCatSetMsg('⚠ Không đọc được thuốc nào từ ô “Thuốc”. Hãy mở tab Đơn thuốc rồi thử lại.'); return; }
       const keyOf = (n) => hlxDoseKey(n);
       const have = new Set(ddiCatLoad().names.map(keyOf));
@@ -13512,23 +13554,31 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
       ddiCatSave({ t: now, scan: now, names });
       ddiAliasVer++;
       ddiCatSetMsg('Đã đọc ' + names.length + ' thuốc. Đang đối chiếu hoạt chất…');
-      await hlxDoseSleep(50);
-      const st = ddiCatCompute(true);
-      const todo = st.unresolved.slice();
+      if (stopped) { ddiCatSetMsg('⏹ Đã dừng. Đã lưu ' + names.length + ' thuốc đọc được.'); return; }
+      // Chỉ tìm thuốc chưa nhận diện, chia đợt. KHÔNG ghép cặp cả danh mục (hàng triệu cặp làm đứng web)
+      const custom = ddiCustomAll();
+      const todo = [];
+      for (let i = 0; i < names.length && !hlxDoseScanStop; i += 100) {
+        ddiCatSetMsg('Đang đối chiếu hoạt chất ' + i + '/' + names.length + '…');
+        await hlxDoseSleep(20);
+        todo.push(...hlxDdiAnalyze(names.slice(i, i + 100).map((n, k) => ({ name: n, idx: i + k + 1 })), custom, null, true).unresolved);
+      }
       for (let i = 0; i < todo.length && !hlxDoseScanStop; i++) {
         ddiCatSetMsg('Tra online hoạt chất ' + (i + 1) + '/' + todo.length + ': ' + ddiLabel(todo[i]));
         if (!ddiNetSug.has(todo[i].key) && !ddiLoadCustom()[todo[i].key]) await ddiNetSuggest(todo[i], '');
         await hlxDoseSleep(250);
       }
-      ddiCatCompute(true);
       if (!hlxDoseScanStop) await ddiNetBuild();
-      ddiCatSetMsg((hlxDoseScanStop ? '⏹ Đã dừng. ' : '✅ Xong. ') + ddiCatSummary());
+      if (hlxDoseScanStop) { ddiCatSetMsg('⏹ Đã dừng. Đã lưu ' + names.length + ' thuốc trong danh mục.'); return; }
+      if (/^⚠/.test(ddiCatMsg)) return; // tải nhãn FDA lỗi: giữ thông báo lỗi
+      ddiCatSetMsg('✅ Đã quét xong. Danh mục ' + names.length + ' thuốc, ' + todo.length + ' thuốc chưa nhận diện được lúc đầu (đã tra online).');
     } catch (err) {
       ddiCatSetMsg('⚠ Lỗi khi quét: ' + (err && err.message ? err.message : err));
     } finally {
       ddiCatBusy = false;
       ddiRefresh(true);
       ddiRenderPanel();
+      ddiCatDone(ddiCatMsg);
     }
   }
   function ddiCatBox() {
@@ -13904,7 +13954,7 @@ const HLX_FEAT_CACHE_KEY = 'hlx_feat_cache_v1';
     stats: xtStats,
     scan: () => ddiCatScan(),
     fda: () => ddiNetBuildRun(),
-    stop: () => { hlxDoseScanStop = true; },
+    stop: () => { hlxDoseScanStop = true; ddiCatSetMsg('⏹ Đang dừng…'); },
     sheets: xtInteractionSheets,
     cap: (v) => xtCap(v),
     names: xtCodeName,
